@@ -57,8 +57,9 @@ A new lesson is added every day after 5 AM ET.
 | 39 | [Case study: ad click aggregation (streaming counts you can bill on)](lessons/39-ad-click-aggregation.md) | 2026-11-21 |
 | 40 | [Case study: a real-time leaderboard (top-K and "what's my rank?")](lessons/40-leaderboard.md) | 2026-11-28 |
 | 41 | [Probabilistic data structures: Bloom filters, HyperLogLog, Count-Min Sketch](lessons/41-probabilistic-data-structures.md) | 2026-12-05 |
+| 42 | [Case study: stock exchange matching engine](lessons/42-matching-engine.md) | 2026-12-12 |
 
-_41 lessons so far._
+_42 lessons so far._
 
 <!-- LESSONS:END -->
 
