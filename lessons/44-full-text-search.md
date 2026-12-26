@@ -1,0 +1,38 @@
+# 44. Full-text search engine (inverted index & scatter-gather)
+_Sent 2026-12-26_
+
+**The problem.** Relational B-tree indexes handle exact lookups and prefix matches (`LIKE 'foo%'`) well, but full-text search—matching arbitrary words, phrases, synonyms, and boolean filters across millions of documents, then ranking results by relevance in under 100 ms—forces full table scans once data outgrows RAM. You need an index structure built for term-to-document lookups, a write path that doesn't stall readers, and a distributed query pattern that scales horizontally.
+
+**The shape.**
+
+```mermaid
+flowchart LR
+  C[Client query] --> CO[Coordinator node]
+  CO -->|1. Scatter query| S1[Shard 1<br/>immutable segments]
+  CO -->|1. Scatter query| S2[Shard 2<br/>immutable segments]
+  CO -->|1. Scatter query| S3[Shard 3<br/>immutable segments]
+  S1 -->|top-K doc_ids + scores| CO
+  S2 -->|top-K doc_ids + scores| CO
+  S3 -->|top-K doc_ids + scores| CO
+  CO -.->|2. Fetch winners only| S1
+  CO -.->|2. Fetch winners only| S3
+```
+
+Three pieces make modern full-text search work at scale:
+
+- **Inverted index.** Instead of mapping `doc_id -> words`, an analysis pipeline (tokenizer, lowercaser, stemmer) maps each normalized term to a sorted **posting list** of `doc_id`s—plus term frequency and token positions for phrase queries (`"rate limit"`). Evaluating `timeout AND retry` becomes a fast sorted-list intersection using skip pointers or compressed bitsets (Roaring bitmaps).
+- **Immutable segments (near-real-time writes).** Like an LSM tree (lesson 34), incoming writes append to a durability log (translog) and an in-memory buffer, then flush every ~1 second into small, immutable index segments. Readers never block on writers, and background merges compact segments while dropping tombstones for deleted or updated docs.
+- **Two-phase scatter-gather (Query-then-Fetch).** Documents are hash-partitioned across shards. Because a query can match documents on any shard, a coordinator splits execution into two hops:
+  1. **Query phase:** Scatter the query to every target shard. Each shard scores its local matches (typically **BM25**) and returns only its top *K* `(doc_id, score)` pairs—not full documents.
+  2. **Fetch phase:** The coordinator merges the shard lists into the global top *K*, then fetches full document payloads only for those *K* winners.
+
+**Real-world example.** **Elasticsearch / OpenSearch** (built on Apache Lucene) is the canonical implementation: every shard is a standalone Lucene index of immutable segments refreshed every 1 second by default, giving **near-real-time (NRT)** visibility without sacrificing write throughput. At multi-tenant SaaS scale—such as **Slack** or **Shopify**—scattering every query across all shards wastes CPU and inflates tail latency, so they attach a **routing key** (`workspace_id` or `shop_id`) to keep each tenant's documents on a single shard (or small shard subset). Normal queries hit one shard instead of fanning out to fifty, while oversized enterprise tenants get dedicated indices or shards so they don't become noisy neighbors (lesson 37).
+
+**Tradeoffs and failure modes.**
+- **Scatter-gather tail-latency amplification.** Fanning out to 50 shards means waiting on the slowest one: even if each shard is slow only 1% of the time, `1 - 0.99^50 ≈ 39%` of queries hit the tail. Shrink fan-out with routing keys, or hedge slow shard requests against replicas.
+- **Deep pagination explosion.** Asking for `from=10000, size=10` forces *every* shard to rank and ship its top 10,010 `(doc_id, score)` pairs to the coordinator—sorting `N × 10,010` entries in memory just to keep 10. Use cursor-based pagination (`search_after` on `(score, doc_id)`) instead of deep offsets.
+- **Cross-shard IDF skew.** BM25 weights rare words higher using inverse document frequency (IDF), computed locally per shard by default. If shards are small or unevenly routed, identical documents score differently depending on which shard holds them. Distributed IDF fixes ranking accuracy at the cost of an extra network round-trip.
+- **Update churn and merge storms.** Inverted indexes don't update in place—every update writes a delete tombstone plus a brand-new document. Indexing high-churn fields (live view counts, inventory numbers) triggers constant segment flushes and heavy background merges that starve queries of disk I/O. Keep volatile fields in a primary store or batch-sync them via CDC (lesson 33).
+- **NRT visibility lag.** A document isn't searchable until the next segment refresh. Forcing a synchronous refresh on every write creates tiny segments and collapses throughput; instead, serve "read your own write" views from the primary DB by ID and reserve search for discovery.
+
+**Try this.** You're designing search for a B2B SaaS issue tracker with 100,000 workspaces: 99% have under 50,000 issues, while the top 100 enterprise workspaces have 10M+ issues each. Users expect sub-150 ms full-text search with filters (`status`, `assignee`, `label`), and when someone files a new issue they immediately land on the workspace's issue list expecting to see it. How do you shard and route the search index, how do you handle the 100 giant workspaces without degrading everyone else, and how do you keep NRT refresh lag from breaking the "just filed an issue" experience?
