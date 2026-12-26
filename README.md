@@ -59,8 +59,9 @@ A new lesson is added every day after 5 AM ET.
 | 41 | [Probabilistic data structures: Bloom filters, HyperLogLog, Count-Min Sketch](lessons/41-probabilistic-data-structures.md) | 2026-12-05 |
 | 42 | [Case study: stock exchange matching engine](lessons/42-matching-engine.md) | 2026-12-12 |
 | 43 | [Multi-region active-active architecture](lessons/43-multi-region-active-active.md) | 2026-12-19 |
+| 44 | [Full-text search engine (inverted index & scatter-gather)](lessons/44-full-text-search.md) | 2026-12-26 |
 
-_43 lessons so far._
+_44 lessons so far._
 
 <!-- LESSONS:END -->
 
