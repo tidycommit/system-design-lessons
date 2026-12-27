@@ -1,5 +1,14 @@
 # 29. Case study: a metrics and monitoring system
+
 _Sent 2026-10-28_
+
+## How can one chart create millions of time series?
+
+1. A time series is a sequence of measurements for one combination of labels. Two endpoints in three regions give six combinations.
+2. A classic histogram records several counters per combination. With ten bucket counters including the final catch-all, a sum and a count, those six combinations use 72 series.
+3. Adding a label with 1,000 possible customer values can increase the total to 72,000. The number of charts on screen hasn't changed.
+
+## How it works
 
 **The problem.** Thousands of services each emit hundreds of numbers (request counts, latencies, queue depths) every 10 to 15 seconds. You need to ingest millions of samples per second, answer dashboard queries over the last hour in milliseconds, keep a year of history cheaply, and fire alerts within a minute when something breaks. And the monitoring system must stay up when everything else is falling over, because that's exactly when people look at it.
 
@@ -41,4 +50,17 @@ flowchart LR
 
 **When to use what.** A single Prometheus (or an HA pair) per cluster is the right starting point and covers a lot of ground. Add Thanos, Cortex, or Mimir when you need a global query view and cheap long-term retention over object storage. Reach for a system like M3 with a dedicated aggregator when ingest volume or cardinality outgrows what per-cluster Prometheus can hold, and pre-aggregate high-cardinality metrics rather than storing them raw. Push user-level or request-level detail to logs and traces, never to metric labels.
 
-**Try this.** A product team wants per-customer latency dashboards for 200,000 customers across 50 endpoints. Putting `customer_id` on the latency histogram would create how many series, and what would you build instead? Think about top-N tracking, sampling into a columnar store like ClickHouse, or pushing it to logs and traces.
+## Try this
+
+A product team wants per-customer latency dashboards for 200,000 customers across 50 endpoints. Putting `customer_id` on the latency histogram would create how many series, and what would you build instead? Think about top-N tracking, sampling into a columnar store like ClickHouse, or pushing it to logs and traces.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+At full coverage, 200,000 customers × 50 endpoints gives ten million combinations. With the same 12 series each, that's 120 million before multiplying by instances or regions. Actual counts depend on which combinations occur.
+
+Keep fleet histograms by endpoint and region. Send customer-level durations to a columnar store and build hourly summaries for dashboard queries. Keep exact summaries for customers who need them. If sampling, show sample counts and avoid claiming a reliable p99 from a handful of requests.
+
+</details>
+
+**Related lesson** · [14. Observability](14-observability.md) · [All lessons](../README.md#lessons)

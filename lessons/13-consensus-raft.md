@@ -2,6 +2,14 @@
 
 _Sent 2026-10-12_
 
+## How do three machines agree after a crash?
+
+1. Leader A records a lease grant on A and B. Two of three is a majority, so A can confirm the committed grant.
+2. A disappears. B and C need both votes to elect a replacement. In Raft, B won't vote for a candidate whose log is behind its own.
+3. The new leader recovers the committed grant. A alone can't commit a competing grant. A disconnected worker might still try to use its old permission.
+
+## How it works
+
 When several machines have to agree on one fact, like who the leader is, what the next committed write is, or which config is active, you need **consensus**. Without it, a failover can end up with two primaries, or replicas drift apart and never reconcile. That's the split brain from (lesson 6).
 
 The hard part is that networks partition, clocks drift, and a node can pause, then wake up still believing old things. Consensus protocols survive all of that with one rule: **a majority has to agree before anything is committed**. Any two majorities overlap in at least one node, so two conflicting decisions can never both win.
@@ -45,4 +53,17 @@ A famous result called FLP proves that in a fully asynchronous network, no proto
 
 **When to use, when not.** Reach for consensus for the small, critical facts that must never diverge: cluster membership, leader election, distributed locks and leases, configuration, and the metadata that other systems trust. Keep it off the hot data path, because every commit pays a majority round trip and the single leader caps write throughput. For bulk user data, use plain replication (lesson 6) or many small Raft groups rather than one big cluster, and don't run consensus where eventual consistency would do.
 
-**Try this:** You're designing a distributed lock service, so that only one job runner holds the lease for queue Q at a time. How many nodes do you run? What happens when the leader dies in the middle of a lease? How does a client know its lock is still valid without trusting one machine's clock? (Hint: think about the fencing tokens from lesson 6 and lesson 32.) And what breaks if the lease's TTL is shorter than your worst-case failover time?
+## Try this
+
+You're designing a distributed lock service, so that only one job runner holds the lease for queue Q at a time. How many nodes do you run? What happens when the leader dies in the middle of a lease? How does a client know its lock is still valid without trusting one machine's clock? (Hint: think about the fencing tokens from lesson 6 and lesson 32.) And what breaks if the lease's TTL is shorter than your worst-case failover time?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Run three voters across independent failure zones to tolerate one failure, or five for two. Commit grants and renewals through consensus. After election, honor committed leases and wait out uncertainty before granting a replacement.
+
+Renew through the quorum and stop work on uncertain renewal. Give each new grant an increasing number that the protected store checks atomically against its highest accepted number. A short lease can expire during failover, causing stalled work and retries. The number protects against old writes after a newer holder has established its claim.
+
+</details>
+
+**Related lesson** · [32. Distributed locks and fencing tokens](32-distributed-locks-fencing.md) · [All lessons](../README.md#lessons)

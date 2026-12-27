@@ -2,6 +2,14 @@
 
 _Sent 2026-10-20_
 
+## How can a new phrase outrank yesterday's favorites?
+
+1. The stored suggestions for `sol` include solar panels and solitaire. A live event suddenly makes solar eclipse popular.
+2. In the last minute, one user repeats solitaire 600 times. Four hundred different users search for solar eclipse once each.
+3. Counting distinct contributors gives the new phrase a stronger signal. A small, frequently updated list can add it while the main index stays unchanged.
+
+## How it works
+
 Typeahead is the box that suggests "system design interview" after you type "sys". It looks tiny, but it has to answer on every keystroke, usually in well under 100 ms end to end, for millions of users at once. That makes it a very read-heavy, latency-first system.
 
 **What you're really building**
@@ -44,6 +52,17 @@ Google's autocomplete combines query popularity, freshness, location, and langua
 
 **When to use which design.** For public, non-personalized suggestions (a search engine, a product catalog), a precomputed top-k-per-prefix index served from memory and fronted by an edge cache is the right call, since the same prefixes are asked constantly. For personalized typeahead (your contacts, your files), push the user's own hot set to the client and use a stateless aggregator over leaf indexes for the rest. In both cases keep popularity computation strictly off the serving path.
 
-**Try this**
+## Try this
 
 Design trending suggestions so that a breaking news term starts appearing in typeahead within 5 minutes of people searching for it, without rebuilding the whole index. Where do you count, how do you avoid one bot inflating a term, and how do the serving nodes pick up the change?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Normalize completed searches and count contributions per term in short time buckets. Limit repeat votes per account or device, filter suspicious traffic and require a minimum audience. Compare recent counts with the usual level so a steady favorite doesn't hide a surge.
+
+Every minute, publish changed prefixes and their top candidates as a versioned update. Serving nodes merge them with the base list and age out old trends. Budget one minute to collect, one to compute and one to distribute, leaving two minutes for delay. Probe the live suggestions to verify freshness.
+
+</details>
+
+**Related lesson** · [44. Full-text search engine (inverted index & scatter-gather)](44-full-text-search.md) · [All lessons](../README.md#lessons)

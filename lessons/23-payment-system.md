@@ -2,6 +2,14 @@
 
 _Sent 2026-10-22_
 
+## What does a timeout tell us?
+
+1. The store saves payment attempt P7 for order 42. It sends P7 to the payment provider with a request to charge $30.
+2. The provider accepts the charge. The reply gets lost. From the store's point of view this looks exactly like a request that never arrived.
+3. The only accurate status is pending. Looking up P7 can settle the question. Sending a new attempt P8 could create a second charge.
+
+## How it works
+
 Most systems can retry, cache, or drop a message and nobody notices. Payments can't. Charge twice and you've stolen from a customer; charge zero times and you've given away product. So the core problem isn't throughput (even big merchants do far fewer payment writes than a feed does reads). It's **exactly-once money movement across systems you don't control**: your service, a payment service provider (PSP) like Stripe or Adyen, the card network, and the issuing bank, any of which can time out without telling you whether the money moved.
 
 ## The shape of it
@@ -50,3 +58,14 @@ Keep the payment state machine and ledger in a strongly consistent transactional
 ## Try this
 
 A customer clicks "Pay," your service calls the PSP, the call times out after 10 seconds, and the customer, seeing a spinner, clicks "Pay" again from a second tab. Walk through exactly what your system does on each request so the customer is charged once, the second tab shows the right result, and the ledger stays balanced if the PSP's webhook shows up an hour late.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Enforce one active payment attempt per order in the database. The first tab creates it and the second finds it, even if the tabs generated different request IDs. Both show the same pending state and poll the same order. Retry only with the original provider key and identical parameters while the key is valid.
+
+A status lookup or verified callback can confirm capture. In one transaction, record the unique capture ID, post equal debit and credit entries and mark the order paid. The late callback finds the recorded capture and does nothing. Reconcile unresolved attempts before allowing another charge.
+
+</details>
+
+**Related lesson** · [11. Idempotency, or how to make retries safe](11-idempotency.md) · [All lessons](../README.md#lessons)

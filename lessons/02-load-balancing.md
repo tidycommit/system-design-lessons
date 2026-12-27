@@ -2,6 +2,14 @@
 
 _Sent 2026-09-30_
 
+## Which server should get the next request?
+
+1. Server A has eight open chats. Server B has two. Both are healthy, so either can take a new connection.
+2. Round robin alternates between A and B. After four more chats, the counts are 10 and 4.
+3. Least connections sends all four to B if nothing closes. Now the counts are 8 and 6. This works best when each chat costs about the same to serve.
+
+## How it works
+
 Yesterday was caching, which keeps hot data close. Today's question: once you have more than one server, how do you spread traffic so no single machine becomes the bottleneck?
 
 A load balancer sits in front of a pool of similar backends and picks which one handles each request. Clients talk to one address and the balancer spreads the work out. That gets you horizontal scaling, rolling deploys, and a way to quietly pull unhealthy instances out of rotation.
@@ -43,4 +51,17 @@ Always pair routing with **health checks**. If a node fails and stays in the poo
 
 **When to use, when not.** Use L4 for raw TCP throughput, non-HTTP protocols, or when you want the balancer to stay dumb and fast. Use L7 when you need routing by path or header, TLS termination, or request-level balancing for HTTP/2 and gRPC. Consistent hashing earns its keep only when backends hold per-key local state; otherwise P2C or least connections spreads load more evenly.
 
-**Try this:** You're putting a load balancer in front of 20 API servers. Most requests are short JSON GETs, but 5% open a WebSocket that stays connected for hours. Which algorithm do you pick, and do you keep the WebSockets in the same pool as the GETs or split them out? Why?
+## Try this
+
+You're putting a load balancer in front of 20 API servers. Most requests are short JSON GETs, but 5% open a WebSocket that stays connected for hours. Which algorithm do you pick, and do you keep the WebSockets in the same pool as the GETs or split them out? Why?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Start with separate pools. Spread short, similar GET requests by round robin. For long-lived sockets, use least connections adjusted for server capacity. Five out of every hundred arrivals can occupy most of the open connections because they stay for hours.
+
+Measure active sockets, memory and message rate separately from GET latency. An idle socket costs less CPU than a busy one. When retiring a server, stop assigning it new connections and allow existing clients time to reconnect gradually.
+
+</details>
+
+**Related lesson** · [36. Circuit breakers and bulkheads](36-circuit-breakers-bulkheads.md) · [All lessons](../README.md#lessons)

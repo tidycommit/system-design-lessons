@@ -2,6 +2,14 @@
 
 _Sent 2026-10-05_
 
+## How can a successful transfer seem to disappear?
+
+1. The primary and the replica serving Paris both show 100. A transfer of 30 commits on the primary at log position 81.
+2. The app gets a success response. The nearby copy has applied changes only through position 80, so a refresh there still shows 100.
+3. Once the copy applies 81 it shows 70. The transfer happened once. The two reads saw different points in the history.
+
+## How it works
+
 Yesterday we picked a database. Today we keep it alive. Replication means keeping copies of the same data on several machines. It gets you three things: you survive a node dying (availability), you can spread reads across copies (read scale), and you can put data closer to users (latency). The catch is that copies drift apart, and every design choice here is really a choice about how much drift you'll put up with.
 
 **The default: leader-follower**
@@ -44,6 +52,17 @@ A network glitch of about 43 seconds cut GitHub's US East Coast data center off 
 
 **When to use which.** Single-leader async replication is the right default: simple, cheap, and good for read scaling when a little staleness is fine. Add synchronous or semi-sync for the subset of data you can't lose. Reach for multi-leader only when regional write latency genuinely forces it, and leaderless when extreme availability matters more than simple reasoning. Whatever you pick, rehearse failover before you need it.
 
-**Try this**
+## Try this
 
 You run a banking app. Balances live in Postgres in us-east-1, with async read replicas in us-east-1 and eu-west-1. A user in Paris transfers money and immediately refreshes their balance. What could go wrong, and where should that refresh read from? Then, separately, if us-east-1 goes down, would you auto-promote the EU replica? What would you have to accept to do that?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Route the refresh to the primary or pass back the commit position and wait for a replica that has applied at least that much. Fall back to the primary if waiting takes too long.
+
+During an outage, distinguish a copy that hasn't applied a received record from one that never received it. Promoting the latter can lose acknowledged transfers. Fence off the old writer first. If losing a confirmed transfer is unacceptable, require durable remote acknowledgment before success or pause promotion until the history is verified.
+
+</details>
+
+**Related lesson** · [08. Consistency models, or what a read actually promises](08-consistency-models.md) · [All lessons](../README.md#lessons)

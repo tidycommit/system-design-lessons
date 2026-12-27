@@ -2,6 +2,14 @@
 
 _Sent 2026-10-04_
 
+## What does the database need to answer?
+
+1. A game stores Ana at 90 points, Bo at 80 and Cy at 70. Looking up Cy by name tells you 70, but gives no clue how many players are ahead.
+2. Cy wins 25 points. A sorted set keeps players ordered by score, so moving Cy to 95 also puts Cy first.
+3. An admin asks why Cy moved. The current ranking can't explain that. A history of score changes can.
+
+## How it works
+
 Once your app servers scale out, the database is usually the next bottleneck. The first decision isn't which vendor to use. It's whether the way you read and write data suits a **relational (SQL)** store or a **non-relational (NoSQL)** one.
 
 **Why it matters:** SQL databases assume structured rows, relationships between tables, and strong guarantees for every transaction. NoSQL databases give up one or more of those (a fixed schema, joins, or full transactions) in exchange for easier scaling, flexible documents, or very fast lookups by key. Pick wrong and you either fight the data model every sprint or pay for consistency you don't need.
@@ -39,4 +47,17 @@ The deciding question is almost always **your access pattern**, not the data its
 
 **When to use which.** Default to SQL: it's flexible, correct, and good enough well past most startups' scale, and a single Postgres box handles a lot. Reach for NoSQL when you have a clear, narrow access pattern at a scale or write rate that outgrows one primary (time-series, messages, events, huge key-value lookups), or when a flexible schema genuinely matters. Using both, each for what it's good at, is the common end state.
 
-**Try this:** You're designing a multiplayer game leaderboard with millions of score updates per minute, reads for "top 100" and "my rank," and occasional admin corrections. Do you put the hot path in SQL, in a key-value store with sorted sets like Redis, or both? What would each layer own?
+## Try this
+
+You're designing a multiplayer game leaderboard with millions of score updates per minute, reads for "top 100" and "my rank," and occasional admin corrections. Do you put the hot path in SQL, in a key-value store with sorted sets like Redis, or both? What would each layer own?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Keep a durable history of accepted score events with unique IDs and record corrections as new events. Maintain a sorted set per competition for fast top-100 and rank reads. At two million updates per minute, test for roughly 33,300 updates per second before bursts.
+
+Publish each player's new total with a version. Apply only newer versions so retries and late messages can't undo corrections. If the ranking store fails, rebuild it from the history. Decide how much delay players can tolerate after a win.
+
+</details>
+
+**Related lesson** · [40. A real-time leaderboard (top-K and "what's my rank?")](40-leaderboard.md) · [All lessons](../README.md#lessons)

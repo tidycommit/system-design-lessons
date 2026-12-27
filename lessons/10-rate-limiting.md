@@ -2,6 +2,14 @@
 
 _Sent 2026-10-09_
 
+## Where does a fixed window go wrong?
+
+1. A service allows five requests per minute. A client uses all five at 12:00:59.
+2. At 12:01:00 the counter resets. Five more pass, so ten requests arrive about a second apart.
+3. A rolling window looks back 60 seconds from each arrival. At 12:01:00 it still sees the first five and rejects the next one.
+
+## How it works
+
 Every shared system has a limited budget of CPU, database connections, and quota from the services it calls. Rate limiting caps how fast any one caller can use up that budget. It protects you from abuse like scrapers and credential stuffing, from accidents like a customer's retry loop running wild, and from one noisy tenant starving everyone else. The real design questions are which algorithm to use, what to key the limit on, and where the counter lives.
 
 **The algorithms**
@@ -44,4 +52,17 @@ The takeaway is that rate limiting is really a stack of limiters, each guarding 
 
 **When to use which.** Token bucket is the right default for public APIs, since it allows natural bursts while bounding the average. Leaky bucket when you must protect a fragile downstream with a perfectly smooth rate. Sliding window counter when accuracy matters and memory is tight. Fixed window only for the simplest internal cases where boundary bursts don't matter. And remember rate limiting caps per-caller fairness, not total load, so pair it with load shedding for overload.
 
-**Try this:** You're protecting a login endpoint and want at most 5 failed attempts per account every 15 minutes. An attacker doing credential stuffing tries one password each on 100,000 different accounts, from 10,000 rotating IP addresses. Which keys and limits would you layer to stop them without locking real users out of their own accounts? And when a limit trips, should the response be a 429, a CAPTCHA, or a delay?
+## Try this
+
+You're protecting a login endpoint and want at most 5 failed attempts per account every 15 minutes. An attacker doing credential stuffing tries one password each on 100,000 different accounts, from 10,000 rotating IP addresses. Which keys and limits would you layer to stop them without locking real users out of their own accounts? And when a limit trips, should the response be a 429, a CAPTCHA, or a delay?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Use a rolling 15-minute per-account failure history. Reserve space atomically for in-flight checks so parallel requests can't all slip through. Release reservations on success. A single try per account stays below that limit, so also monitor distinct accounts attempted per source, device and network, plus the overall failure rate.
+
+Challenge suspicious bursts before running expensive checks. Return a generic 429 with a retry delay when a budget is exhausted. Keep an independent verified recovery path available. Compare challenge completion and legitimate login failures before tightening shared-network limits.
+
+</details>
+
+**Related lesson** · [30. Backpressure and load shedding](30-backpressure-load-shedding.md) · [All lessons](../README.md#lessons)

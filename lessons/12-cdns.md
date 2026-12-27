@@ -2,6 +2,14 @@
 
 _Sent 2026-10-11_
 
+## Which parts of a page can strangers share?
+
+1. Lee opens a story. A nearby CDN server, called an edge, has no copy and asks the publisher's server, called the origin, for the article.
+2. Jo opens the same story. The edge can reuse the headline and body. If Lee's name is inside that response, Jo sees it too.
+3. Serve a shared article and fetch the signed-in header separately. A cache key identifies which requests may safely reuse the same response.
+
+## How it works
+
 Light in fiber travels about 200 km per millisecond. A user in Sydney talking to a server in Virginia pays over 200 ms for every round trip, and a fresh HTTPS connection needs several round trips (TCP setup plus TLS) before the first byte even arrives. A faster server can't fix physics. A CDN (content delivery network) fixes it by running hundreds of edge servers, called PoPs (points of presence), close to users. The edge handles the connection locally and serves cached responses, so most requests never cross an ocean. As a bonus, your origin servers only see a small slice of the traffic.
 
 ```mermaid
@@ -37,4 +45,17 @@ flowchart LR
 
 **When to use, when not.** A CDN is nearly always worth it for static assets, images, video, and downloads, and increasingly for cacheable API responses and even HTML with short TTLs. It earns less on fully personalized, per-request content, where you instead cache a shared shell and fetch the personal parts separately. Don't put uncacheable, security-sensitive responses through a shared cache without `private`/`no-store`, and don't treat a CDN as a substitute for a resilient origin: `stale-if-error` buys time, not immortality.
 
-**Try this:** You run a news site. Article corrections must show up worldwide within 10 seconds, the homepage changes every minute during breaking news, and signed-in users see a personalized header with their name and saved stories. Your origin handles 500 requests per second, but traffic spikes to 200,000. What do you cache at the CDN, and what goes in the cache key? What TTLs and `Cache-Control` headers do you set for articles versus the homepage? And how do you push a correction out in under 10 seconds without overwhelming the origin?
+## Try this
+
+You run a news site. Article corrections must show up worldwide within 10 seconds, the homepage changes every minute during breaking news, and signed-in users see a personalized header with their name and saved stories. Your origin handles 500 requests per second, but traffic spikes to 200,000. What do you cache at the CDN, and what goes in the cache key? What TTLs and `Cache-Control` headers do you set for articles versus the homepage? And how do you push a correction out in under 10 seconds without overwhelming the origin?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Key public pages by host, path and content variants such as language. Strip tracking parameters from the key. Try `public, max-age=0, s-maxage=5` for stories and a shared lifetime of 30 seconds for the homepage. Use `private, no-store` for the header and budget its traffic separately.
+
+At 200,000 requests per second, at most 0.25% can reach a 500-request origin. Purge affected pages on correction, including homepage excerpts. Collapse simultaneous refills behind a shared cache. For a strict ten-second target, cap the age of all corrected fragments, including homepage copies, and refuse expired content if refresh fails.
+
+</details>
+
+**Related lesson** · [01. Caching patterns (cache-aside vs. write-through)](01-caching.md) · [All lessons](../README.md#lessons)

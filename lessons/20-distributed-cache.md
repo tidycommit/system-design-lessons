@@ -2,6 +2,14 @@
 
 _Sent 2026-10-19_
 
+## What does losing two cache nodes cost?
+
+1. Suppose 100,000 reads arrive each second and 99% hit cache. The database normally sees 1,000 reads per second.
+2. If two of 20 nodes vanish, roughly a tenth of uniformly distributed keys may move. If those cold keys receive 10,000 reads per second, the database could face ten times its usual load during refill.
+3. A single key receiving 40,000 reads per second breaks that uniform assumption. Losing its owner matters far more than losing two quiet nodes.
+
+## How it works
+
 Lesson 1 covered *why* you cache. This one is about building the cache tier itself: a fleet of memory nodes that hundreds of app servers share, which has to survive node loss, hot keys, and stampedes without becoming the thing that takes your database down.
 
 **What you're really building**
@@ -48,6 +56,17 @@ Facebook's "Scaling Memcache at Facebook" paper (NSDI 2013) is the standard refe
 
 **When to use what.** Use a client-side hashing library when you control all app languages and want the lowest latency; use a proxy tier (mcrouter, Envoy) when you want central routing, pooling, and failover across many services. Add request coalescing whenever a few keys take a large share of reads. Replicate hot keys only when a single node genuinely can't serve one key's traffic, since replication doubles memory for the benefit. And never treat the cache as durable: always have a path to rebuild from the source of truth.
 
-**Try this**
+## Try this
 
 You run a 20-node cache in front of a product catalog. A flash sale makes one item's key take 40% of all reads, and two nodes fail during the spike. Walk through what happens to hit rate and DB load under plain consistent hashing, then design the changes (hot-key handling, leases, failover) that keep the database under 2x its normal QPS.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Consistent hashing limits how many keys move. It doesn't warm their new homes. Keep the sale item in short-lived local copies and on multiple independent cache nodes. Route around failures, coalesce misses under a shared refill lease and stagger expirations.
+
+Cap total database reads below 2,000 per second in this example, including retries and ordinary misses. Reserve some for essential reads. Serve safe stale descriptions or shed excess work when the budget runs out. Verify price and stock separately. Test by killing the hot owner during a sale.
+
+</details>
+
+**Related lesson** · [37. Hot keys and hotspot mitigation](37-hot-keys.md) · [All lessons](../README.md#lessons)

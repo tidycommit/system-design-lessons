@@ -1,5 +1,14 @@
 # 30. Backpressure and load shedding
+
 _Sent 2026-10-29_
+
+## When should a queue turn someone away?
+
+1. A worker finishes 50 requests per second. With 100 requests ahead of you, the estimated wait is two seconds.
+2. Your browser gives up after half a second. Even a successful answer would arrive too late.
+3. Rejecting early frees capacity for work that can still finish. A bounded queue puts a ceiling on how much doomed work the system accepts.
+
+## How it works
 
 **The problem.** Every service has a maximum useful throughput. Push past it and things don't just slow down, they get worse: queues grow, latency climbs past client timeouts, clients retry, and now the server is spending its capacity on requests nobody is waiting for anymore. Throughput of *successful* work can drop toward zero even though the CPU is pegged. That's congestion collapse, and the fix is to say "no" early and cheaply instead of "yes" late and expensively.
 
@@ -40,4 +49,17 @@ flowchart LR
 
 **When to use which.** Use backpressure whenever the producer is something you control and can slow down: internal services, stream consumers, job pipelines. Use load shedding at the edge where callers are users you can't block, dropping low-priority and already-expired work first. Prefer adaptive concurrency limits (CoDel, Vegas-style) over fixed rate caps for overload protection, since the right number moves with code and hardware. And always measure goodput, not raw throughput, so you can tell "shedding correctly" from "failing."
 
-**Try this.** Your checkout API sits behind an API gateway and calls inventory, pricing, and payments. On Black Friday, traffic is 4 times normal and pricing's p99 jumps from 40 ms to 2 s. Design the overload behavior end to end: where queues are bounded, which requests get shed first, how deadlines flow from the browser down to pricing, where retries are allowed and how they're budgeted, and how you'd tell from dashboards that you're shedding correctly rather than just failing.
+## Try this
+
+Your checkout API sits behind an API gateway and calls inventory, pricing, and payments. On Black Friday, traffic is 4 times normal and pricing's p99 jumps from 40 ms to 2 s. Design the overload behavior end to end: where queues are bounded, which requests get shed first, how deadlines flow from the browser down to pricing, where retries are allowed and how they're budgeted, and how you'd tell from dashboards that you're shedding correctly rather than just failing.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Propagate one deadline from the gateway and subtract time already spent at every hop. For a 500 ms example, reserve time for the final payment and response. Bound gateway queues and concurrent calls to each dependency. Shed background refreshes and optional previews before committed checkouts. Require a valid price before charging.
+
+When pricing takes two seconds, fail fast once its budget is gone. Allow at most one retry at one layer for safe transient failures with remaining time and a small shared retry budget. Track useful completions within deadline, rejections by priority, queue age and retries. Stable useful throughput during overload is the goal.
+
+</details>
+
+**Related lesson** · [36. Circuit breakers and bulkheads](36-circuit-breakers-bulkheads.md) · [All lessons](../README.md#lessons)

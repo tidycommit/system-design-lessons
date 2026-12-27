@@ -2,6 +2,14 @@
 
 _Sent 2026-10-17_
 
+## Is the second pickup worth it?
+
+1. A rider is eight minutes from home. A new pickup would put their arrival at minute 11, adding three minutes.
+2. The service promises at most four extra minutes. This route passes for the first rider, but the new rider also needs a reasonable pickup time.
+3. A traffic update raises the shared trip to 14 minutes while the direct trip stays at eight. The six-minute detour now fails.
+
+## How it works
+
 A ride-sharing app looks like a map with cars on it, but the hard part is a fast-moving matching problem. Hundreds of thousands of drivers report their location every few seconds. A rider asks for a car and expects an offer in seconds. And the same driver must never be handed to two riders at once.
 
 **What you're really building**
@@ -44,6 +52,17 @@ Dispatch picks a driver and sends an offer. The dangerous moment is two riders' 
 
 **When to use which matching.** Use greedy nearest-driver matching when supply is plentiful and simplicity matters, since riders get an offer instantly. Switch to short-window batched matching when demand is dense and you want to optimize total pickup time or enable pooling, accepting a second or two of extra latency. Keep location state in memory and trip state in a durable, replicated store, always, because they have opposite correctness and cost profiles.
 
-**Try this**
+## Try this
 
 Design shared rides (pooling). A car already carrying one rider gets a second request. How do you decide whether adding the pickup is worth the detour for the first rider, and how do you keep that decision fast when the car's route and position keep changing?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Filter nearby cars by spare seats and rough travel times. For each finalist, try inserting the new pickup before the new drop-off at each legal position in the remaining route. Reject plans that break either rider's time limits. Rank the rest by added travel time and pickup wait.
+
+Reuse travel times between stops and recompute only changed legs. Save the chosen plan only if the car's route version still matches and its position is recent. If another booking won the race, recalculate with the new route.
+
+</details>
+
+**Related lesson** · [08. Consistency models, or what a read actually promises](08-consistency-models.md) · [All lessons](../README.md#lessons)

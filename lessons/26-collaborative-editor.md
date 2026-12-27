@@ -2,6 +2,14 @@
 
 _Sent 2026-10-25_
 
+## What moves when a row is inserted?
+
+1. B7 contains 12. One editor replaces it with 15 while another replaces it with 18. The product needs a rule for choosing between two values.
+2. Another editor inserts a row above row 5. The original B7 now appears at B8. A delayed edit addressed literally to B7 would hit the wrong item.
+3. The range B2 through B9 now ends at B10 if the spreadsheet includes insertions inside a range. The formula needs the same adjustment as the cells.
+
+## How it works
+
 Think Google Docs: several people type in the same document at once, everyone sees each other's edits within a fraction of a second, and when the dust settles every copy is identical. The hard part isn't the network. It's that two people edit the same spot concurrently, and you need every replica to converge on the same result without anyone's keystrokes vanishing.
 
 ## The core problem
@@ -53,3 +61,14 @@ Pick OT with a central server when you want a compact document, you already have
 ## Try this
 
 You're adding collaborative editing to a spreadsheet app. Two users concurrently edit cell B7; another user inserts a new row above row 5 while someone is typing a formula `=SUM(B2:B9)`. Which conflicts can be last-writer-wins per cell, which ones need transformation (hint: what happens to that formula's range), and would you pick OT or a CRDT?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+For an online-first editor, use a server to order operations and transform edits made against older revisions. With operational transformation (OT), moving the original row down one changes both pending cell edits to B8. Resolve plain value replacements by server order and retain edit history.
+
+Parse formula references and transform the endpoints so the sum becomes `=SUM(B2:B10)`. For long offline sessions, stable row identities and a replicated sequence can simplify merging. Either design still needs explicit rules for inserts at a range boundary and deleted references.
+
+</details>
+
+**Related lesson** · [38. File sync (Dropbox-style)](38-file-sync.md) · [All lessons](../README.md#lessons)

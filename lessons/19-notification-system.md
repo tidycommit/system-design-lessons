@@ -2,6 +2,14 @@
 
 _Sent 2026-10-18_
 
+## How fast must a live alert travel?
+
+1. One million followers want immediate alerts. With 30 seconds to submit them, workers must average about 33,334 recipients per second.
+2. If finding the audience takes ten seconds, the remaining 20 seconds require 50,000 per second.
+3. A provider accepting only 25,000 recipients per second needs at least 40 seconds. Adding workers behind that limit just grows the queue.
+
+## How it works
+
 A notification system looks like "send this user a message," but at scale it's a fan-out engine with preferences, multiple channels, and a hard requirement that the same alert doesn't fire twice while urgent ones still arrive in seconds.
 
 **What you're really building**
@@ -49,6 +57,17 @@ Slack's notification pipeline gates on mute, channel settings, and presence so a
 
 **When to use which channel.** Push and in-app for routine, high-volume engagement, batched into digests when they're low priority. Email for content that needs to persist and be searchable, and for digests. SMS and, increasingly, authenticated push for the rare high-urgency, high-SLA messages (security, fraud, two-factor), kept on a separate pool so marketing volume can never delay them. Above all, invest in the preference, dedupe, and frequency-cap layer early, because it's what keeps the whole system from becoming spam.
 
-**Try this**
+## Try this
 
 Design "notify all followers when a creator goes live." With 10M followers, how do you avoid a thundering herd on your queues and on the push providers, and how do you still get the notification out within, say, 30 seconds for users who opted into instant alerts?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Page through a precomputed instant audience in parallel using disjoint follower ranges. If all ten million qualify, reserve over 333,333 recipients per second plus headroom. Give instant batches dedicated capacity, pace each provider independently and delay digest work.
+
+Deduplicate by live session and recipient, check opt-outs before sending and expire obsolete work. Measure oldest queued age and provider acceptance separately from device delivery. If quotas fall short, negotiate more capacity or revise the promise. An offline phone can't guarantee receipt.
+
+</details>
+
+**Related lesson** · [30. Backpressure and load shedding](30-backpressure-load-shedding.md) · [All lessons](../README.md#lessons)

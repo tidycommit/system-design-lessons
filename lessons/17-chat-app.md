@@ -2,6 +2,14 @@
 
 _Sent 2026-10-16_
 
+## Why does a read receipt need a position?
+
+1. A chat contains messages 41 through 45. Your laptop has read through 42. Your phone reads through 45.
+2. The phone reports 45. Later, the offline laptop reconnects and reports 42. Replacing 45 with 42 would bring back three unread messages.
+3. Save the larger position on each update. Repeating 45 or receiving 42 leaves the saved value at 45.
+
+## How it works
+
 A chat system seems simple until you write down what it has to do. Messages need to arrive fast and in the right order within each conversation. You're holding millions of open connections at once. Someone who's offline still has to get the message later. And in a group, one send turns into many deliveries.
 
 **What you're really building**
@@ -41,6 +49,17 @@ Delivery receipts (sent, delivered, read) are just more events on that same log.
 
 **When to use which fan-out.** Copy-on-write into per-recipient inboxes for 1:1 and small group chats, where reads are cheap and fan-out is tiny. Switch to a shared per-conversation log that members read forward from for large rooms and broadcast channels, where copying each message to thousands of inboxes would melt your write tier. Many systems run both and switch based on member count.
 
-**Try this**
+## Try this
 
 Design unread counts for a user with three devices. When they read a message on their phone, how do their laptop and tablet update without double-counting, racing each other, or leaving a chat marked unread forever after a flaky sync?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Store a per-user, per-conversation last-read position on the server. Advance it atomically to the furthest continuously read message. Broadcast the result to all three devices and have them merge by maximum too.
+
+On reconnect, fetch the server position and any missing messages. Count visible incoming messages after that position. Simple subtraction only works for consecutive IDs where every message counts. Test duplicate receipts, a lost broadcast and a tablet that reconnects last.
+
+</details>
+
+**Related lesson** · [35. Time and ordering: wall clocks, Lamport clocks, HLC, and TrueTime](35-clocks-and-ordering.md) · [All lessons](../README.md#lessons)

@@ -2,6 +2,14 @@
 
 _Sent 2026-10-14_
 
+## What happens between a click and a redirect?
+
+1. A creator saves a long address. The service assigns code `k7` and stores the destination under that key.
+2. A browser requests `/k7`. The service replies with status 302 and the destination in the Location header.
+3. The browser makes a second request to the destination. The shortener observed a redirect request. It doesn't know whether the final page loaded.
+
+## How it works
+
 The fundamentals are covered, so now we start putting them together. A URL shortener (think bit.ly) is the classic first case study. It's small enough to design in one sitting and touches IDs, caching, sharding, and CDNs all at once.
 
 **Requirements first.** You need to turn a long URL into a short code, redirect the code back to the original URL fast, and optionally support custom aliases, expiry, and click analytics. Reads dwarf writes, often 100 to 1 or more. Say 100 million new links a month and around 4,000 redirects per second at peak. Redirects have to be fast and must never point to the wrong place.
@@ -26,7 +34,7 @@ flowchart LR
 
 **Storage and reads.** The data is just a code mapped to a URL plus some metadata, with no joins, so a key-value store sharded by code fits perfectly (lesson 5 and lesson 7). Popular links follow a power law, so a cache in front (lesson 1) absorbs most reads, and a CDN can serve redirects for the hottest links straight from the edge (lesson 12).
 
-**301 or 302?** A 301 (permanent) redirect lets browsers and CDNs cache it, which is fastest and cheapest, but you stop seeing repeat clicks and can't change the target later. A 302 (temporary) sends every click through your servers, which costs more but keeps analytics accurate and lets you edit or disable links. Most commercial shorteners use 302 for that reason.
+**301 or 302?** A 301 marks the move as permanent. Browsers may reuse it without contacting you, so a changed destination can take time to reach users. A 302 marks the move as temporary. If you need to observe repeat requests, also prevent reuse of the redirect with `Cache-Control: no-store` and log requests wherever redirects are served.
 
 **In the real world:** bit.ly has described handling billions of clicks a month, with redirects kept as lean as possible and click data sent off to separate pipelines instead of being written to the database inline. That's the pattern above: keep the hot path to one cache lookup, and stream everything else.
 
@@ -42,4 +50,17 @@ flowchart LR
 
 **When to use which code scheme.** Use counter-plus-base62 when you want short, dense, non-colliding codes and can run a small ID-allocation service. Use random codes when links must be unguessable or private, accepting occasional collision retries. Use hashing only when you *want* identical URLs to collapse to one code and share analytics. For the redirect itself, prefer 302 when you need analytics or editability (most products), and 301 only for truly permanent, high-traffic links you'll never change.
 
-**Try this:** Your shortener goes viral and one link gets 200,000 clicks per second for an hour, all through 302 redirects so the marketing team gets exact counts. Where does that traffic land at each layer, what melts first, and how would you keep exact counts without sending every click to your origin?
+## Try this
+
+Your shortener goes viral and one link gets 200,000 clicks per second for an hour, all through 302 redirects. Marketing wants an exact count of redirect requests. Where does that traffic land at each layer, what melts first, and how would you keep exact counts without sending every click to your origin?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+At 200,000 requests per second for an hour, expect 720 million redirect requests. Serve the hot mapping at the edge. Prevent browser reuse with `no-store` on the outgoing redirect while caching the mapping internally. A single database counter would serialize all those writes.
+
+Assign each request an ID and durably log it at the edge before replying if every accepted request must count. Batch delivery, deduplicate retries and sum partitioned counts. If logging fails, exact accounting requires pausing acceptance. Define the metric as accepted requests because bots and repeat visits also follow links.
+
+</details>
+
+**Related lesson** · [39. Ad click aggregation (streaming counts you can bill on)](39-ad-click-aggregation.md) · [All lessons](../README.md#lessons)

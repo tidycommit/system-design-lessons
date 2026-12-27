@@ -1,5 +1,14 @@
 # 31. Object storage (an S3-like blob store)
+
 _Sent 2026-10-30_
+
+## Which copy should a reader see during a move?
+
+1. The object name points to version 7 on fast storage. A background worker starts copying version 7 to a cheaper tier.
+2. Before it finishes, a user uploads version 8. Switching the name to the cold copy unconditionally would bring back version 7.
+3. Verify the copy, then change the storage pointer only if version 7 is still current and eligible. A failed check leaves version 8 untouched.
+
+## How it works
 
 **The problem.** You need to store billions of immutable blobs (photos, backups, video segments, ML datasets), from a few KB to many GB, cheaply and durably, behind a dead-simple API: `PUT bucket/key`, `GET bucket/key`, `LIST prefix`, `DELETE`. No in-place edits, no POSIX. That simplicity is what lets it scale.
 
@@ -37,4 +46,17 @@ flowchart LR
 
 **When to use what.** Use object storage for large, immutable, read-mostly blobs where a simple key API is enough; it's the cheapest durable home for photos, backups, media segments, and datasets, and it's the backing store for CDNs and TSDB long-term tiers. Don't use it where you need in-place edits, low-latency random small reads, or a filesystem; put those on a database or a real file system. Replicate hot and tiny objects for speed, erasure code warm and large ones for cost, and always front hot objects with a CDN rather than reading them off the storage nodes.
 
-**Try this.** Add a lifecycle feature: objects not read in 90 days move automatically to a cheaper cold tier (denser disks or tape, minutes-to-hours retrieval). How do you track "last read" cheaply across billions of objects without turning every GET into a metadata write, and what does a GET return for an object that's mid-migration?
+## Try this
+
+Add a lifecycle feature: objects not read in 90 days move automatically to a cheaper cold tier (denser disks or tape, minutes-to-hours retrieval). How do you track "last read" cheaply across billions of objects without turning every GET into a metadata write, and what does a GET return for an object that's mid-migration?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Collect read events from serving nodes, including caches if those reads count. Combine them into a latest-read day per object and merge by maximum. Wait for complete reporting windows plus a grace period before moving candidates. Recheck recent activity at cutover.
+
+While copying, serve the hot version. Retire it only after verification, the pointer change and completion of active reads. For a cold-only object, return a documented restore status, for example HTTP 202 with a status URL, and share one restore job across repeat requests.
+
+</details>
+
+**Related lesson** · [38. File sync (Dropbox-style)](38-file-sync.md) · [All lessons](../README.md#lessons)

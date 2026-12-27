@@ -2,6 +2,14 @@
 
 _Sent 2026-10-07_
 
+## Which promise does the user need?
+
+1. You check off a task, refresh, and see it unchecked. Reading your own writes would prevent this surprise.
+2. A teammate still sees it unchecked for a moment. That's compatible with your personal guarantee. Their copy can catch up later.
+3. Now two admins each see one seat left. If both admit someone based on a local copy, the team exceeds its limit. Waiting for copies to agree later can't undo the invitations.
+
+## How it works
+
 Over the last two lessons we copied data onto replicas and split it across shards. That leaves a question every distributed store has to answer: if I write `x = 5` on one node and you read `x` from another node right after, what are you allowed to see? A consistency model is the promise that answers it. The stronger the promise, the more the nodes have to coordinate, and coordination costs you latency and availability.
 
 **The spectrum, strongest to weakest**
@@ -43,4 +51,17 @@ Amazon S3 was eventually consistent for overwrites and deletes for about 14 year
 
 **When to use which.** Default to the weakest model that keeps the product correct, then strengthen the few paths that need it. Eventual or session consistency for feeds, counts, profiles, and recommendations; causal when ordering between related events matters; linearizable only for uniqueness, locks, leader election, and money. Paying for strong consistency everywhere buys latency and fragility you rarely need.
 
-**Try this:** You're designing a collaborative to-do app with four pieces: the list of items, a "completed" checkbox on each item, a per-user "unread changes" badge, and billing seats for the workspace, where a plan allows at most 10 members. Pick a consistency model for each and explain why. Where is eventual fine, where do session guarantees cover it, and which one has to be linearizable?
+## Try this
+
+You're designing a collaborative to-do app with four pieces: the list of items, a "completed" checkbox on each item, a per-user "unread changes" badge, and billing seats for the workspace, where a plan allows at most 10 members. Pick a consistency model for each and explain why. Where is eventual fine, where do session guarantees cover it, and which one has to be linearizable?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Let the shared list converge across devices, but let authors see their own additions immediately. Store an explicit completed value for each checkbox so a retried tap doesn't toggle it twice. Give the editor read-your-writes and define how competing edits are ordered.
+
+The unread badge can lag. For seats, serialize the membership insert and limit check together per workspace. A linearizable read alone leaves a gap before the write. Test with nine members and two simultaneous joins. Exactly one new member should get in.
+
+</details>
+
+**Related lesson** · [13. Consensus](13-consensus-raft.md) · [All lessons](../README.md#lessons)

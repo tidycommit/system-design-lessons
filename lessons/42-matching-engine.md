@@ -1,5 +1,14 @@
 # 42. Case study: stock exchange matching engine
+
 _Sent 2026-12-12_
+
+## Who gets filled first at the same price?
+
+1. At $10, seller A offers three units, then seller B offers four. A buyer arrives willing to pay up to $10 for five units.
+2. Under price-time priority the buyer takes A's three first, then two from B. B has two units left.
+3. Reversing the arrival order changes who gets the partial fill. Replaying the same input sequence must reproduce both trades and the remaining quantity.
+
+## How it works
 
 **The problem.** An exchange takes buy and sell orders for thousands of symbols and has to decide, deterministically and fairly, who trades with whom and at what price. Every participant must see the same outcome, nothing can be lost after it's acknowledged, and latency is measured in microseconds. It's a good case study because the winning design runs against most distributed-systems instincts: the core is **one thread, in memory, per partition**.
 
@@ -35,4 +44,17 @@ flowchart LR
 - **Fairness is a product decision.** FIFO rewards raw speed, which leads to colocation races. Some venues add speed bumps (IEX's 350 µs delay) or periodic batch auctions instead.
 - **Risk checks belong upstream.** Knight Capital lost about $440M in roughly 45 minutes in August 2012 from a bad deployment that sent runaway orders. Exchanges and brokers now enforce order-rate limits, position limits, and kill switches at the gateway so a broken client can't swamp the engine.
 
-**Try this.** You run the matching engine for 5,000 symbols on 8 partitions. Every morning one symbol does 40% of all messages for the first 10 minutes. You can't split a book across threads. What do you change: partition assignment, gateway throttling, message design (e.g., cancel-replace vs. separate cancel + new), or an opening auction? And how would a hot standby take over mid-burst without losing or duplicating a single fill?
+## Try this
+
+You run the matching engine for 5,000 symbols on 8 partitions. Every morning one symbol does 40% of all messages for the first 10 minutes. You can't split a book across threads. What do you change: partition assignment, gateway throttling, message design (e.g., cancel-replace vs. separate cancel + new), or an opening auction? And how would a hot standby take over mid-burst without losing or duplicating a single fill?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Give the busy symbol a partition of its own. The other seven average about 8.6% each if balanced. The hot worker still has to sustain 40% of total arrivals. Bound gateway queues, protect cancel capacity and use replace commands with explicit priority rules. An auction changes trading rules and needs separate agreement.
+
+Replicate an ordered input log durably before acknowledging acceptance. Replay committed entries on a standby with deterministic fill IDs derived from sequence and fill number. Fence the old leader before takeover, restore pending outputs and deduplicate downstream by fill ID. Test a crash after sending a fill but before recording delivery.
+
+</details>
+
+**Related lesson** · [13. Consensus](13-consensus-raft.md) · [All lessons](../README.md#lessons)

@@ -1,5 +1,14 @@
 # 36. Circuit breakers and bulkheads
+
 _Sent 2026-11-06_
+
+## Why isolate a slow dependency?
+
+1. A service has 100 shared request slots. Fraud checks arrive at 50 per second and each waits two seconds during an outage.
+2. That takes about 100 slots in steady state. Even a fast inventory request now has nowhere to run.
+3. A bulkhead caps how many slots fraud can occupy. A circuit breaker stops sending most new calls after enough failures, then lets a few probes test recovery.
+
+## How it works
 
 **The problem.** Lesson 30 was about protecting *your* service when *you* are overloaded. This one is about the other direction: a dependency is sick (payments, recommendations, a cache), and every call into it piles up threads, sockets, and retries until *your* healthy service falls over too. A circuit breaker stops calling a failing dependency for a while. A bulkhead limits how much of your capacity any one dependency can consume, so a fire in one cabin can't sink the ship.
 
@@ -35,4 +44,17 @@ A **bulkhead** is the capacity fence around that call path: a dedicated thread p
 
 **When to use what.** Put a circuit breaker and a bulkhead around every call to a dependency that can fail independently of you, especially slow, flaky, or non-critical ones. Let a service mesh or proxy (Envoy-style outlier detection) handle host-level ejection for your internal fleet, and use in-process breakers (Resilience4j and friends) for finer control and fallbacks on specific calls. Fail open with a fallback for non-critical paths, fail closed for money and authorization, and always cap how much of a pool a breaker can remove so the cure doesn't cause the outage.
 
-**Try this.** Your checkout service calls inventory (p99 40 ms), payments (p99 200 ms), and a fraud-score API (p99 800 ms, flaky). Under a fraud-vendor outage, checkout p99 jumps past 5 s and hosts start failing health checks. Design the breaker + bulkhead layout: which calls get breakers, which get fallbacks vs hard errors, how you size each bulkhead, and what you change so a fraud outage cannot take checkout out of the load balancer.
+## Try this
+
+Your checkout service calls inventory (p99 40 ms), payments (p99 200 ms), and a fraud-score API (p99 800 ms, flaky). Under a fraud-vendor outage, checkout p99 jumps past 5 s and hosts start failing health checks. Design the breaker + bulkhead layout: which calls get breakers, which get fallbacks vs hard errors, how you size each bulkhead, and what you change so a fraud outage cannot take checkout out of the load balancer.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Give each dependency its own concurrency limit, deadline and breaker. Estimate normal occupancy from call rate times mean duration, then load-test burst headroom against downstream limits. At 50 per second and a 0.2-second mean, start from ten occupied slots. The supplied p99 values alone can't size the pools.
+
+Keep health checks on independent local resources. When fraud is unavailable, hold the order for review or decline according to risk policy. Require confirmed inventory and payment before reporting success. Reconcile timed-out charges. Let a few probes through before restoring normal traffic.
+
+</details>
+
+**Related lesson** · [30. Backpressure and load shedding](30-backpressure-load-shedding.md) · [All lessons](../README.md#lessons)
