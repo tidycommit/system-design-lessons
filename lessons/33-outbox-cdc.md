@@ -1,5 +1,14 @@
 # 33. The dual-write problem: transactional outbox and change data capture
+
 _Sent 2026-11-01_
+
+## Where can an update disappear?
+
+1. A service saves a new price and crashes before sending the search update. The store shows $18 while search still shows $20.
+2. Sending the message first reverses the risk. A failed database transaction leaves search advertising a price the store never accepted.
+3. Write the change and a pending event in one database transaction, or read the committed change from the database log. Either gives a recovering publisher something durable to resume from.
+
+## How it works
 
 **The problem.** A service saves an order to its database and then publishes `OrderPlaced` to Kafka so shipping, email, and analytics can react. That's two writes to two systems with no shared transaction. If the process crashes between them, the order exists but nobody hears about it. If you publish first and the DB write fails, downstream ships an order that doesn't exist. Retries don't save you, because you can't tell which half landed. This is the dual-write problem, and "just do both carefully" doesn't fix it.
 
@@ -36,4 +45,17 @@ Why tailing the log works at all: the replication log is already the database's 
 
 **When to use which.** Use the transactional outbox when you own the service and want an explicit, versioned event contract that survives schema changes; it's the cleanest option and works on any database. Use CDC straight off business tables when you need to stream an existing database you can't easily change, or feed many downstream systems (search, cache, analytics) from one source, accepting that you're now coupled to the schema. The common best-of-both is to CDC an outbox table. Either way, design every consumer to be idempotent, because all of these are at-least-once.
 
-**Try this.** Your product search index (Elasticsearch) must reflect price changes within 5 seconds, and price updates come from three services that all write to the same Postgres `products` table. Would you CDC the `products` table directly or have each service write an outbox event? How do you make sure an older price event arriving late never overwrites a newer one in the index, and what happens to the index when you rebuild it from scratch?
+## Try this
+
+Your product search index (Elasticsearch) must reflect price changes within 5 seconds, and price updates come from three services that all write to the same Postgres `products` table. Would you CDC the `products` table directly or have each service write an outbox event? How do you make sure an older price event arriving late never overwrites a newer one in the index, and what happens to the index when you rebuild it from scratch?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Capture changes directly from the products table because all three writers already use it. Increment a per-product version on every change in the database. Apply only newer versions atomically in search and retain deletion versions so delayed messages can't revive removed products.
+
+Build a fresh index from a consistent snapshot paired with a log position. Replay changes from that point, verify counts and sample prices, then switch the search alias. Measure commit-to-searchable time, including refresh delay, against the five-second target.
+
+</details>
+
+**Related lesson** · [44. Full-text search engine (inverted index & scatter-gather)](44-full-text-search.md) · [All lessons](../README.md#lessons)

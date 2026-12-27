@@ -1,5 +1,14 @@
 # 37. Hot keys and hotspot mitigation
+
 _Sent 2026-11-07_
+
+## Why didn't adding more shards help?
+
+1. A store gets 10,000 reads per second. One artist attracts 4,000. The other 6,000 spread evenly across ten shards.
+2. The artist's shard gets about 4,600 reads per second. Double the shard count and it still gets about 4,300.
+3. A hash picks one home for the artist every time. Four independent read copies could share those 4,000 reads at roughly 1,000 each.
+
+## How it works
 
 **The problem.** You sharded by user id, put a cache in front, and the fleet still melts on one key: a celebrity's profile, a flash-sale SKU, a popular config row, or a single partition that absorbed a viral event. Average load looks fine while one shard, one cache node, or one lock holder takes orders of magnitude more traffic than its neighbors. A hot key is not "too much traffic" in general; it is skew so extreme that capacity math for the average case stops predicting what fails.
 
@@ -35,4 +44,17 @@ flowchart LR
 
 **When to use what.** For a read-hot key, layer caching with single-flight and, if one node still can't serve it, replicate the value across nodes or regions. For a write-hot key (counters, leaderboards, inventory), split it into shards and sum on read, accepting an approximate instant total. Isolate a known, predictable hotspot (a celebrity, a launch SKU) onto dedicated capacity ahead of time, and lean on admission control and shedding only when a key genuinely cannot be scaled in the time you have. Don't rely on a managed datastore's auto-rebalancing to save a single hot item; design the key.
 
-**Try this.** You run a ticketed live event (same world as lesson 28). Seat maps are fine, but the event's `remaining_ga_count` and the artist's profile endpoint each take ~35% of store QPS when onsale starts. Design the key layout and caching so neither key can take down unrelated events: what you split, what you replicate, what may be approximate, and how a write to inventory invalidates or updates copies without a stampede.
+## Try this
+
+You run a ticketed live event (same world as lesson 28). Seat maps are fine, but the event's `remaining_ga_count` and the artist's profile endpoint each take ~35% of store QPS when onsale starts. Design the key layout and caching so neither key can take down unrelated events: what you split, what you replicate, what may be approximate, and how a write to inventory invalidates or updates copies without a stampede.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Replicate the read-heavy profile at the edge and in local caches. Refresh one copy per location at a time with staggered expiry. Split each event's actual ticket allocation into bounded buckets. Reserve conditionally from a bucket so concurrent buyers can't oversell.
+
+Publish versioned bucket totals and combine them into a briefly cached display count. Batch updates instead of invalidating every copy for every sale. Buyers may see an approximate number, but checkout must confirm a real reservation. Give hot events separate capacity limits to protect other shows.
+
+</details>
+
+**Related lesson** · [28. Ticket booking (Ticketmaster-style)](28-ticket-booking.md) · [All lessons](../README.md#lessons)

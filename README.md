@@ -1,12 +1,27 @@
 # System Design Lessons
 
-One daily system design lesson. Each lesson covers:
+Start with [why a 10 ms request can take almost a second](lessons/03-latency-vs-throughput.md). You can work through that example with just a queue of 100 requests and a single worker.
 
-- **Concept**: the core idea, explained plainly
-- **Diagram**: a Mermaid diagram (renders right on GitHub)
-- **Real-world example**: how real systems use it
-- **Tradeoffs**: what you gain and what you give up
-- **Try this**: a question to test your understanding
+Each lesson opens with a three-step example. Follow the same idea through the diagram, then try the design question before expanding the answer. The numbers in the worked examples are for practice. Change one assumption and see whether your design still holds.
+
+## Choose a reading path
+
+| If you want to understand… | Read in this order |
+|---|---|
+| Why an app slows down at launch | [Latency](lessons/03-latency-vs-throughput.md) → [Load balancing](lessons/02-load-balancing.md) → [Scaling](lessons/04-vertical-vs-horizontal-scaling.md) → [Overload](lessons/30-backpressure-load-shedding.md) |
+| Why a saved change can disappear on refresh | [Caching](lessons/01-caching.md) → [Replication](lessons/06-replication.md) → [Consistency](lessons/08-consistency-models.md) → [Multi-region systems](lessons/43-multi-region-active-active.md) |
+| How checkout survives a crash | [Queues and streams](lessons/09-queues-vs-streams.md) → [Safe retries](lessons/11-idempotency.md) → [Payments](lessons/23-payment-system.md) → [Ticket booking](lessons/28-ticket-booking.md) |
+| How to find a result among millions of records | [Choosing a store](lessons/05-sql-vs-nosql.md) → [Sharding](lessons/07-sharding.md) → [Storage engines](lessons/34-lsm-vs-btree.md) → [Search](lessons/44-full-text-search.md) |
+| How to diagnose an outage | [Observability](lessons/14-observability.md) → [Monitoring](lessons/29-metrics-monitoring.md) → [Circuit breakers](lessons/36-circuit-breakers-bulkheads.md) → [Hot keys](lessons/37-hot-keys.md) |
+
+## A few terms you'll see often
+
+- **Client, server and dependency.** Your phone is a client when it asks a server for a feed. The database that server calls is one of its dependencies.
+- **QPS and RPS.** Queries or requests per second measure rates. If each of 100 requests per second runs three database queries, the database sees 300 QPS.
+- **p99.** Sort 100 response times from fastest to slowest. The 99th value tells you how long the second-slowest request took in that sample.
+- **Replica and shard.** A replica holds another copy of the same data. A shard holds a slice of the data. Each shard can have its own replicas.
+- **TTL.** Time to live tells a system when a copy or permission expires. A cached price with a 60-second TTL can become outdated well before the minute ends.
+- **SLO.** A service level objective gives the team a measurable target, such as completing 99% of checkouts successfully within two seconds over a month.
 
 A new lesson is added every day after 5 AM ET.
 

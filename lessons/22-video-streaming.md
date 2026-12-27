@@ -2,6 +2,14 @@
 
 _Sent 2026-10-21_
 
+## Why can quality change in the middle of playback?
+
+1. A player downloads a list of available video versions, called a manifest. Each version covers the same timeline in short chunks.
+2. Four seconds of video at 2 megabits per second contain about 8 megabits. A 4-megabit-per-second connection downloads that chunk in about two seconds.
+3. If the connection slows, the next chunk can come from a smaller version at the same time boundary. The player keeps moving through the story.
+
+## How it works
+
 A video platform looks like "upload a file, play a file." In practice it's two very different systems: a slow, heavy processing pipeline that turns one upload into dozens of files, and a delivery network that pushes most of your internet traffic to viewers on every kind of connection without the video stalling.
 
 **What you're really building**
@@ -43,6 +51,17 @@ Netflix encodes each title ahead of time and places copies inside internet provi
 
 **When to use which encoding strategy.** Pre-encode the full bitrate ladder up front for a curated, predictable catalog where nearly everything gets watched (a streaming service). Encode lazily, a couple of common renditions first and the rest on demand once a video gains views, for user-generated platforms where most uploads are rarely seen. For live, encode once in real time at a few bitrates and accept smaller buffers. And always separate the ingest (compute-heavy) and delivery (bandwidth-heavy) systems, because they scale on different resources.
 
-**Try this**
+## Try this
 
 A video goes viral and jumps from 100 views to 5 million in an hour, but it was uploaded with only a 480p version. Design what happens: how you detect it, how you add higher quality versions without disrupting people already watching, and how you protect your origin while the CDN caches warm up.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Watch starts per minute, cache misses and buffering. Check the original upload first. If 480p is the best source, upscaling can't recover missing detail. Make lower-bitrate versions for weak connections. If a better master exists, prioritize higher-resolution encodes.
+
+Align chunk boundaries, validate the new files and publish the updated manifest only after the chunks are available. Keep old URLs working for current viewers. Preload popular opening chunks, share an upstream cache across edges and combine simultaneous misses so each chunk is fetched once per refill.
+
+</details>
+
+**Related lesson** · [12. CDNs, or moving your bytes closer to the user](12-cdns.md) · [All lessons](../README.md#lessons)

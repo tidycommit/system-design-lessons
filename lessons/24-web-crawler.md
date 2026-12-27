@@ -2,6 +2,14 @@
 
 _Sent 2026-10-23_
 
+## Can more workers make one site refresh faster?
+
+1. A shop permits one fetch every two seconds. That gives the crawler 30 pages per minute or 10,800 pages in six hours.
+2. Ten workers sharing that shop still have the same 10,800 slots. A shared schedule hands each slot to just one worker.
+3. With 20,000 pages, at least 9,200 must wait. A price feed or change list from the shop could eliminate thousands of unnecessary requests.
+
+## How it works
+
 A crawler sounds like a loop: fetch a page, pull out links, fetch those. The hard part is everything that loop ignores. The web is effectively infinite (calendars, faceted search, session IDs in URLs), full of duplicates, and owned by other people who will block you if you hammer them. So the real problem is **deciding what to fetch next, while staying polite to every host and never wasting a fetch on something you've already seen**.
 
 ## The shape of it
@@ -58,3 +66,14 @@ Build your own crawler only when you need control over what and how often you fe
 ## Try this
 
 You're asked to build a crawler that keeps the product pages of 50,000 online stores fresh within 6 hours, so a price-comparison site can show current prices. Some stores have 10 pages, a few have 5 million. How do you size the fetcher fleet, split the per-host politeness budget for the giant stores, and decide which pages to re-crawl first when you can't hit everything every 6 hours?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Count eligible pages across all stores and divide by 21,600 seconds. Multiply the required fetch rate by average fetch duration for average concurrent requests. At 10,000 pages per second and 0.4 seconds each, plan for 4,000 in flight plus headroom. Size parsing and bandwidth separately.
+
+One five-million-page store alone needs about 232 fetches per second. Respect its host limits across workers. Allocate slots to popular, frequently changing and overdue pages, reserving some for rarely visited ones. Request a feed when the target is infeasible and report actual freshness by store.
+
+</details>
+
+**Related lesson** · [25. Distributed job scheduler](25-distributed-job-scheduler.md) · [All lessons](../README.md#lessons)

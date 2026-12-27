@@ -1,5 +1,14 @@
 # 28. Case study: ticket booking (Ticketmaster-style)
+
 _Sent 2026-10-27_
+
+## How do two people avoid buying the last seat?
+
+1. A seat starts available. Two buyers load the map before either clicks. Both see green.
+2. Each submits a request to change the seat from available to held. The database checks the condition while applying the change.
+3. One request changes a row. The other changes zero rows and asks the buyer to choose again. The map can be slightly stale because the final decision happens at the write.
+
+## How it works
 
 **The problem.** A stadium has 60,000 seats and 2 million fans arrive in the same minute. Every seat has to be sold exactly once, nobody should pay for a seat someone else got, and the site can't fall over. This one is hard because of contention, not storage: thousands of people want the same few rows at the same moment.
 
@@ -38,4 +47,17 @@ flowchart LR
 
 **When to use what.** Always put a waiting room in front of a high-demand on-sale; admission control, not clever inventory code, is what keeps the backend alive. Use per-seat conditional writes (or Redis `SET NX PX`) for reserved seating, and a split or approximate counter for general admission. Make the browsable seat map a cached, stale view and keep strong consistency only on the hold and sale steps. Reserve bot screening and verified-fan gating for events where demand dwarfs supply, because they shrink the crowd before it reaches you.
 
-**Try this.** A festival sells 100,000 general admission tickets in three price tiers, with a limit of 4 per person, and the cheapest tier always sells out in seconds. Design the inventory counter so it doesn't become one hot row, enforce the per-person limit across retries and multiple devices, and decide what happens to a held ticket when the buyer's card declines on the third try.
+## Try this
+
+A festival sells 100,000 general admission tickets in three price tiers, with a limit of 4 per person, and the cheapest tier always sells out in seconds. Design the inventory counter so it doesn't become one hot row, enforce the per-person limit across retries and multiple devices, and decide what happens to a held ticket when the buyer's card declines on the third try.
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Divide each tier's real inventory among several counters whose allocations sum to that tier's supply. Reserve from a bucket only when it has enough left. Try another bucket or rebalance small leftovers. Never give each bucket the whole tier's allowance.
+
+In one transaction, record the unique request, reserve inventory and check that held plus sold tickets across tiers stay at four or less for the verified buyer. On a third confirmed decline, transition the hold to released once and return its quantity and quota. Resolve uncertain payment results first.
+
+</details>
+
+**Related lesson** · [37. Hot keys and hotspot mitigation](37-hot-keys.md) · [All lessons](../README.md#lessons)

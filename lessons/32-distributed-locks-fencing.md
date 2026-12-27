@@ -1,5 +1,14 @@
 # 32. Distributed locks and fencing tokens
+
 _Sent 2026-10-31_
+
+## Why can't an expired lock stop an old worker?
+
+1. Worker A holds token 17 and pauses. Its lease expires. Worker B gets token 18 and saves a newer result.
+2. A wakes up and sends its old result. The storage system compares 17 with the saved 18 while processing the write and rejects it.
+3. If A had merely checked the lock before writing, it could have paused between the check and the write. The storage system closes that gap.
+
+## How it works
 
 **The problem.** Several workers must not do the same thing at once: only one should compact a file, run the nightly billing job, or write to a shared object. On one machine you grab a mutex. Across machines you need a lock service, and the network, clocks, and GC pauses make "I hold the lock" a much weaker statement than it sounds.
 
@@ -40,4 +49,17 @@ sequenceDiagram
 
 **When to use what.** First, try to design the lock away: an idempotent operation or a conditional write (compare-and-set on a version/ETag) often removes the need entirely, and it's safer than any lock. When you do need mutual exclusion, use a cheap single-node Redis lock only for efficiency (avoiding duplicate work), and a consensus-backed lock (ZooKeeper, etcd) with fencing tokens whenever a double run would corrupt data or move money. And make sure the resource itself enforces the token, as HDFS's JournalNodes do; a lock whose token nobody checks is just a suggestion.
 
-**Try this.** You run a nightly job that reads a customer's usage and writes an invoice into a Postgres table and also calls Stripe to charge the card. Two schedulers might both start it. Where do you put the lock, what plays the role of the fencing token for the Postgres write, and what protects the Stripe call, which can't check your token?
+## Try this
+
+You run a nightly job that reads a customer's usage and writes an invoice into a Postgres table and also calls Stripe to charge the card. Two schedulers might both start it. Where do you put the lock, what plays the role of the fencing token for the Postgres write, and what protects the Stripe call, which can't check your token?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Use one Postgres job row per customer and billing period. Increment its generation when ownership changes. In a short transaction, lock that row, verify the generation and save a unique invoice plus a pending charge instruction. Freeze the invoice amount before dispatch.
+
+Send the charge using a stable key derived from the invoice, shared by every worker generation. A new fencing token must never mean a new charge. Record the provider result and reconcile uncertain attempts before retrying beyond the provider's deduplication window.
+
+</details>
+
+**Related lesson** · [23. Payment system](23-payment-system.md) · [All lessons](../README.md#lessons)

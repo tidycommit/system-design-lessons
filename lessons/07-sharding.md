@@ -2,6 +2,14 @@
 
 _Sent 2026-10-06_
 
+## Why can evenly sized shards be overloaded?
+
+1. Split 100 shops across four databases, 25 shops each. One shop sends 600 writes per second. Each other shop sends four.
+2. The busy database handles 600 + 24 × 4 = 696 writes per second. Each other one handles 100.
+3. Moving the big shop alone buys isolation. If one machine tops out at 500 writes per second, that shop still needs to split its own traffic.
+
+## How it works
+
 Yesterday's lesson on replication copied the same data onto several machines. That helps with reads and failover, but every copy still holds *all* the data, and the leader still takes *every* write. Once your data or write volume outgrows the biggest machine you can buy, you need **sharding**: splitting the data so each node owns only a slice of it.
 
 A **shard key** decides where each row goes. A good key spreads load evenly and keeps most queries on a single shard. A bad key gives you a distributed system that's slower than the one machine you started with.
@@ -40,4 +48,17 @@ The trick that saves you later is **logical shards**. Split the data into far mo
 
 **When to use, when not.** Shard when a single primary can no longer hold the write volume or the dataset, and only after you've exhausted vertical scaling, read replicas, and caching. Choose the key by looking at your dominant query: pick the column that scopes almost all of your reads and writes (user, workspace, tenant). Avoid sharding when cross-entity queries are your bread and butter, because every one of them becomes a scatter-gather.
 
-**Try this:** You're building a multi-tenant SaaS app. Most tenants are small, but three enterprise customers each generate 30% of all writes. Do you shard by `tenant_id`, by `user_id`, or by something else? How do you keep those three from overwhelming their shards, and what happens to your "usage across all tenants this month" admin report?
+## Try this
+
+You're building a multi-tenant SaaS app. Most tenants are small, but three enterprise customers each generate 30% of all writes. Do you shard by `tenant_id`, by `user_id`, or by something else? How do you keep those three from overwhelming their shards, and what happens to your "usage across all tenants this month" admin report?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Keep small tenants together by tenant ID. Give each large tenant several partitions selected by a stable hash of a busy entity such as project ID. With uniform traffic, six partitions turn a 30% tenant into six 5% shares. Verify that one project doesn't dominate.
+
+Keep a directory of tenant placements so large accounts can move independently. Queries for an entire large tenant must combine results. Stream usage records into a reporting store so the monthly report doesn't compete with live writes on every shard.
+
+</details>
+
+**Related lesson** · [37. Hot keys and hotspot mitigation](37-hot-keys.md) · [All lessons](../README.md#lessons)

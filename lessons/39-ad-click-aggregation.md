@@ -1,5 +1,14 @@
 # 39. Case study: ad click aggregation (streaming counts you can bill on)
+
 _Sent 2026-11-21_
+
+## Why can a correct daily total arrive too late?
+
+1. An ad costs $1 per click. At noon, the dashboard shows $4,900 spent against a $5,000 cap.
+2. Clicks arrive at ten per second. The remaining $100 lasts ten seconds. A dashboard updated once per minute could miss the crossing by 50 seconds.
+3. If serving continues for those 50 seconds, that's another $500 before accounting for late clicks. A billing report can be accurate and still be too slow to control serving.
+
+## How it works
 
 **The problem.** Advertisers pay per click, so you need per-ad click counts per minute: near real time for dashboards and budget pacing ("stop serving this campaign, it hit its daily cap"), and exact enough to invoice. Say 10B clicks/day, about 115k/s on average and several times that at peak. The naive design, `UPDATE ads SET clicks = clicks + 1` per click, melts on hot ads (lesson 37), double-counts on retries, and can't answer "how many clicks did ad 42 get between 10:03 and 10:04" after the fact. The real problem is three things at once: high-volume ingest, correct time windows, and counting each click exactly once.
 
@@ -41,4 +50,17 @@ flowchart LR
 
 **When to use what.** Use a single streaming pipeline (Kappa) with a replayable log and periodic batch reconciliation as the default for countable, billable event streams; it avoids the two-codebases drift of Lambda, which Twitter abandoned for exactly that reason. Bucket by event time with watermarks whenever windows feed billing or pacing, and accept a provisional-then-settled model so dashboards stay fast while invoices stay correct. Make exactly-once a property of your *state and output* (dedupe on a stable id plus transactional sinks), not a promise that each event is handled once. And always keep the raw log, because the ability to recompute is what makes everything else recoverable.
 
-**Try this.** Add **budget pacing**: an advertiser sets a $5,000 daily cap, and you must stop serving their ads within about 30 seconds of hitting it, across 50 ad-server regions. Where does the running spend live, and is it read from your 1-minute aggregates or something faster? How much overspend do you accept, and how do you bound it when a region is partitioned from the counter? What happens to the clicks that arrive after you stopped serving but were caused by impressions shown before?
+## Try this
+
+Add **budget pacing**: an advertiser sets a $5,000 daily cap, and you must stop serving their ads within about 30 seconds of hitting it, across 50 ad-server regions. Where does the running spend live, and is it read from your 1-minute aggregates or something faster? How much overspend do you accept, and how do you bound it when a region is partitioned from the counter? What happens to the clicks that arrive after you stopped serving but were caused by impressions shown before?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Maintain a fast deduplicated spend counter and push stop signals well within 30 seconds. Allocate bounded spend allowances from one authority across the 50 regions. A disconnected region stops when its allowance expires or runs out. Never reissue an allowance while it can still be spent.
+
+For a hard cap, reserve maximum possible click liability before serving each eligible impression and release unused reservations after the attribution window. This can underdeliver badly. Otherwise set an explicit excess allowance and absorb valid late charges above the customer cap. Attribute delayed clicks to their original impressions and reconcile separately.
+
+</details>
+
+**Related lesson** · [30. Backpressure and load shedding](30-backpressure-load-shedding.md) · [All lessons](../README.md#lessons)

@@ -1,5 +1,14 @@
 # 43. Multi-region active-active architecture
+
 _Sent 2026-12-19_
+
+## What can two regions decide independently?
+
+1. Two teams request the same workspace name while the link between regions is down. Both local registries show the name as free.
+2. If both regions approve it, two teams now own the same URL. Picking a winner later breaks a promise already made.
+3. Route claims through one authority that can commit with a majority. A region unable to reach that majority must wait or reject the claim. Existing teams may still work locally.
+
+## How it works
 
 **The problem.** Running your system in a single region leaves distant users paying 150–300 ms of speed-of-light round-trip latency and turns a regional outage into total downtime. Active-passive (a warm standby region) helps with disaster recovery, not latency—and standby regions that don't serve live traffic tend to rot until the day you need them. **Active-active** serves live reads and writes from multiple regions at once, which immediately forces you to confront physics, data ownership, and conflicting writes.
 
@@ -31,4 +40,17 @@ The stateless tier is the easy part: run identical API fleets in each region beh
 - **Data residency and egress cost.** Regulations like GDPR may prohibit replicating EU personal data to US regions, forcing home-region pinning regardless of latency. Meanwhile, cross-region replication traffic and 2x headroom make active-active noticeably more expensive than single-region deployments.
 - **Read-your-writes across regions.** If a client's DNS or Anycast route flaps between regions mid-session, async replication lag causes users to miss their own writes. Stick sessions to a region unless that region is actually unhealthy.
 
-**Try this.** You run a SaaS project-management app with 50,000 teams across North America and Europe. Teams want low latency, and enterprise customers want under-5-minute regional failover. You have three kinds of data: (1) user sessions, (2) team boards and tasks, and (3) a globally unique workspace-slug registry (`app.example.com/<slug>`). Which multi-region strategy do you choose for each, and what is the first thing likely to fail when US-East goes dark at 11 AM ET?
+## Try this
+
+You run a SaaS project-management app with 50,000 teams across North America and Europe. Teams want low latency, and enterprise customers want under-5-minute regional failover. You have three kinds of data: (1) user sessions, (2) team boards and tasks, and (3) a globally unique workspace-slug registry (`app.example.com/<slug>`). Which multi-region strategy do you choose for each, and what is the first thing likely to fail when US-East goes dark at 11 AM ET?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Use local session validation with bounded lifetimes and a defined revocation delay. Give each team one home writer for boards and tasks, with nearby read replicas. Use a strongly consistent conditional insert for global slugs with voters in independent failure domains.
+
+Expect a rush of reconnects, cold caches and database connections in the surviving region. Reserve capacity and rehearse detection, fencing, promotion and traffic changes inside five minutes. Check replica lag before promotion. Asynchronous copying can lose recent edits, so decide which teams require remote acknowledgment.
+
+</details>
+
+**Related lesson** · [06. Database replication: copies are easy, agreement is hard](06-replication.md) · [All lessons](../README.md#lessons)

@@ -2,7 +2,15 @@
 
 _Sent 2026-10-26_
 
-Inside one database, "debit the wallet and create the order" is a single transaction: both happen or neither does. Split those into a wallet service and an order service with their own databases, and that guarantee disappears. A crash between the two writes leaves you with money taken and no order. There are two main ways to get atomicity back across services, and they make opposite tradeoffs.
+## What does undo mean after another service commits?
+
+1. The seat service records a hold. The payment service declines the card. The seat service has already committed its change.
+2. A second operation releases that specific hold. Other buyers may have seen the seat as unavailable between the two operations.
+3. If the release runs twice, the second call must leave a later buyer's hold alone. Match the original hold ID before changing the seat.
+
+## How it works
+
+Inside one database, "debit the wallet and create the order" is a single transaction: both happen or neither does. Split those into a wallet service and an order service with their own databases, and that guarantee disappears. A crash between the two writes leaves you with money taken and no order. Two-phase commit coordinates a single commit decision. A saga lets each service commit separately and uses follow-up actions to repair failures. Other readers can see intermediate results during a saga.
 
 **Two-phase commit (2PC)** keeps real atomicity. A coordinator asks every participant to *prepare*. Each one does the work, durably logs it, holds its locks, and votes yes or no. If every vote is yes, the coordinator logs "commit" and tells everyone to commit; any no means abort everywhere. The catch is the gap after a participant votes yes. It has promised to commit if told to, so it can't decide on its own. If the coordinator dies right then, participants sit "in doubt," holding locks, until it comes back. That's why 2PC is called a blocking protocol.
 
@@ -49,3 +57,14 @@ Prefer a single-database transaction whenever you can keep the related data toge
 ## Try this
 
 You're designing checkout for a concert ticketing site: hold a seat, charge the card, issue a QR ticket, and email it. Seats are scarce and a held seat blocks other buyers. Which steps go before and after the pivot? What does the compensation for each step look like, and how do you keep a seat from being held forever if the orchestrator crashes and the buyer walks away?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Hold the seat with an expiry and authorize payment. Before capture, atomically move a valid hold into a protected finalizing state. Release the hold and void the authorization on confirmed pre-capture failure. Treat confirmed capture as the pivot.
+
+After capture, retry seat confirmation, QR issuance and email using stable order IDs. Expire abandoned ordinary holds automatically. A recovery worker must check overdue finalizing orders with the provider before releasing anything. Escalate unresolved cases so a crashed coordinator can't leave them forgotten.
+
+</details>
+
+**Related lesson** · [28. Ticket booking (Ticketmaster-style)](28-ticket-booking.md) · [All lessons](../README.md#lessons)

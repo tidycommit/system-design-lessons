@@ -1,5 +1,14 @@
 # 35. Time and ordering: wall clocks, Lamport clocks, HLC, and TrueTime
+
 _Sent 2026-11-05_
+
+## Can two clocks tell us which edit caused the other?
+
+1. A phone adds tea at 10:01 by its clock. A laptop receives the update and removes tea at 10:00 by its slower clock.
+2. Sorting by displayed time reverses the actions. A logical counter can preserve the order by advancing past the received counter before recording the removal.
+3. Now disconnect both devices. Each can make an edit without seeing the other. A larger counter alone can't prove one device saw the other's edit.
+
+## How it works
 
 **The problem.** Lots of designs in this series quietly assumed you can tell which of two events happened first: last-write-wins in a cache, "newest version" in replication, lease expiry, log ordering. On one machine that's easy. Across machines it isn't, because every server's wall clock drifts, NTP corrects it in jumps or slews, and a clock can even go backwards. If two nodes stamp writes with their local time, a write that really happened later can carry an earlier timestamp and silently lose. This lesson is about the tools for ordering events when you can't trust clocks.
 
@@ -37,4 +46,17 @@ The cautionary tale: on January 1, 2017, a leap second made Cloudflare's Go-base
 
 **When to use which.** For logs, dashboards, and anything a human reads, wall-clock timestamps are fine. For "did A cause B?" within a system, use Lamport clocks if you only need a consistent order, or vector clocks if you need to *detect* concurrency and merge conflicts. Use HLC when you want human-readable timestamps that also respect causality (most modern distributed databases). Reach for TrueTime or a ClockBound-style error bound with commit-wait only when you need external consistency across regions, and always measure durations with a monotonic clock, never wall time.
 
-**Try this.** You run a multi-region shopping cart where users can add items from a phone and a laptop at the same time, and each region accepts writes locally. Product says "never lose an added item, but a removed item may occasionally reappear." Which ordering mechanism do you use for cart entries, how do you merge concurrent versions, and what would go wrong if you swapped it for last-write-wins on server timestamps?
+## Try this
+
+You run a multi-region shopping cart where users can add items from a phone and a laptop at the same time, and each region accepts writes locally. Product says "never lose an added item, but a removed item may occasionally reappear." Which ordering mechanism do you use for cart entries, how do you merge concurrent versions, and what would go wrong if you swapped it for last-write-wins on server timestamps?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Use an add-wins observed-remove set. Give each addition a unique tag such as device ID and local counter. A removal records only the tags it has seen. Merge additions and removal records by union. Keep an item visible if any addition survives.
+
+If the phone removes tag A while the laptop independently adds tag B, B survives. Retain removal history until old copies can no longer revive A. Replacing the entire cart by the latest server timestamp could erase unrelated additions, even with perfectly synchronized clocks.
+
+</details>
+
+**Related lesson** · [26. Collaborative editor](26-collaborative-editor.md) · [All lessons](../README.md#lessons)

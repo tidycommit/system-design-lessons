@@ -1,5 +1,14 @@
 # 40. Case study: a real-time leaderboard (top-K and "what's my rank?")
+
 _Sent 2026-11-28_
+
+## How many scores do you need to find your rank?
+
+1. Your score is 80. Three friends have 95, 70 and 85. Only two are ahead, so your rank is third.
+2. A fourth friend joins with 80. If ties share a rank, the answer stays third. A unique display order needs an extra rule, such as player ID.
+3. For rank alone, count the scores ahead and add one. Sorting everyone is unnecessary unless you also want the ordered list.
+
+## How it works
 
 **The problem.** A game with 50M players wants a live leaderboard: show the top 100, and show *each* player "you're #1,284,991" right after a match. The obvious SQL, `SELECT COUNT(*) FROM scores WHERE score > :mine`, is a range scan over millions of rows per request, and `ORDER BY score DESC LIMIT 100` fights every write for the same index pages. Top-K is easy; **rank for an arbitrary player at high write rates** is the actual problem.
 
@@ -38,4 +47,17 @@ At very large N, most products stop promising exact ranks below the top few thou
 
 **When to use what.** One Redis sorted set per board, fed from a durable log, covers the vast majority of games and apps up to tens of millions of players. Hash-shard only when write rate or memory forces it, and accept scatter-gather for rank. Switch to exact-head plus approximate-tail when N gets big enough that exact rank costs more than it's worth to the user.
 
-**Try this.** Add a **friends leaderboard**: each player sees their rank among their own friends (median 150, max 5,000), updated live. Do you precompute a sorted set per player (and how many writes does one score change fan out to?) or compute on read from the friend list plus the global set? Where's the crossover, and how do you handle a celebrity account with 5,000 friends who all play daily?
+## Try this
+
+Add a **friends leaderboard**: each player sees their rank among their own friends (median 150, max 5,000), updated live. Do you precompute a sorted set per player (and how many writes does one score change fan out to?) or compute on read from the friend list plus the global set? Where's the crossover, and how do you handle a celebrity account with 5,000 friends who all play daily?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+For a typical player, batch-fetch 150 friend scores plus their own and count locally. Subscribe active views to score changes. Precomputing a board for each player means one update touches every friend's board, up to 5,000 writes for a highly connected player.
+
+Compare board opens per second times friends fetched with score changes per second times boards updated, using measured read and write costs. Cache or incrementally maintain frequently opened boards. For a busy celebrity, coalesce updates and refresh active viewers only. Invalidate membership changes promptly.
+
+</details>
+
+**Related lesson** · [05. SQL vs. NoSQL, picking a data store](05-sql-vs-nosql.md) · [All lessons](../README.md#lessons)

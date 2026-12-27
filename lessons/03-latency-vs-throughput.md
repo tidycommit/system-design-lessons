@@ -2,6 +2,14 @@
 
 _Sent 2026-10-01_
 
+## Why can a fast server feel slow?
+
+1. One worker finishes a request every 10 milliseconds. With no waiting, a request takes 10 ms and the worker can finish 100 per second.
+2. Now 100 requests arrive together. The first finishes in 10 ms. The 99th waits 980 ms and runs for 10 ms.
+3. Throughput is still 100 per second. The 99th percentile (p99) in this batch is 990 ms. Almost all of that delay happened before processing began.
+
+## How it works
+
 Latency is how long one request takes. Throughput is how many requests the system finishes per second. They sound like the same thing, but improving one can hurt the other, and a lot of production arguments start because someone optimized the wrong one.
 
 **Why it matters:** teams talk past each other. Product wants "the app feels fast," which is latency. Ops wants "we survive Black Friday," which is throughput. They're looking at the same dashboard with different goals, and saying out loud which one you're chasing changes the design.
@@ -38,4 +46,17 @@ Here \( L \) is concurrent requests, \( \lambda \) is throughput, and \( W \) is
 
 **When to use which lens.** Optimize latency when a human is waiting on each request (page loads, autocomplete, checkout), and throughput when work is batched or queued and total completion rate is what matters (ingest pipelines, analytics, transcoding). Most real systems need both, measured separately per path.
 
-**Try this:** An API has to stay under 200 ms at p99 for interactive reads, and it also has to absorb a 10x traffic spike during a launch. Do you fix the read path's slow dependencies first (latency) or the autoscaling and load shedding first (throughput)? Which metrics would tell you which one is actually on fire?
+## Try this
+
+An API has to stay under 200 ms at p99 for interactive reads, and it also has to absorb a 10x traffic spike during a launch. Do you fix the read path's slow dependencies first (latency) or the autoscaling and load shedding first (throughput)? Which metrics would tell you which one is actually on fire?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Plot arrivals, completions, queue wait and dependency times together during a load test. If completions flatten while arrivals and wait times rise, cap the queue, shed excess work and pre-scale before launch.
+
+If p99 already exceeds 200 ms with empty queues, trace slow reads first. Adding API servers won't shorten a single slow query. Retest at 10× load and count rejected requests too, so fast rejections can't disguise an outage.
+
+</details>
+
+**Related lesson** · [30. Backpressure and load shedding](30-backpressure-load-shedding.md) · [All lessons](../README.md#lessons)

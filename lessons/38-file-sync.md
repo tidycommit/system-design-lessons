@@ -1,5 +1,14 @@
 # 38. Case study: file sync (Dropbox-style)
+
 _Sent 2026-11-14_
+
+## Does renaming a folder change every file?
+
+1. Folder 8 is named Drafts. File 52, named plan.txt, records folder 8 as its parent. The displayed path is Drafts/plan.txt.
+2. A teammate renames folder 8 to Final. The file still belongs to folder 8. Following the parent link now produces Final/plan.txt.
+3. An offline editor uploads a change to file 52. Its old path is irrelevant as long as the file identity and expected content version still match.
+
+## How it works
 
 **The problem.** A user edits a 2 GB video project on a laptop, renames a folder on a phone, and works offline on a plane. Every device must converge on the same tree, uploads must resume after a dropped connection, and you should never store or send the same bytes twice. The naive design (upload the whole file on every save, last write wins on the server) wastes bandwidth and silently loses edits.
 
@@ -41,4 +50,17 @@ sequenceDiagram
 
 **When to use what.** Use the metadata-plus-content-addressed-blocks split whenever you sync large files that change in small parts, back up data, or want cross-user dedup; it's the foundation. Use fixed-size blocks (like Dropbox's 4 MB) when files are mostly replaced wholesale or appended to, since they're simpler and cheaper to hash. Switch to content-defined chunking when in-place edits and insertions are common (documents, VM images, datasets), accepting the extra CPU. Model sync as a per-namespace journal with cursors rather than a periodic full scan once you have more than a trivial number of files, and always keep the three-way client state model, because the client is where the real bugs live.
 
-**Try this.** Design sync for a shared team folder of 2 million files and 500 members, where 30 people are online at once and one member renames the top-level folder while another is offline editing a file inside it. What is your primary key for a file (path or ID)? What does the offline client's commit look like when it reconnects, and how many change-journal entries did the rename create?
+## Try this
+
+Design sync for a shared team folder of 2 million files and 500 members, where 30 people are online at once and one member renames the top-level folder while another is offline editing a file inside it. What is your primary key for a file (path or ID)? What does the offline client's commit look like when it reconnects, and how many change-journal entries did the rename create?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Use stable IDs for files and directories. One rename creates one logical journal entry for the directory, even with two million descendants. Notify the 30 connected members to pull changes from their saved positions. Others catch up when they return.
+
+The offline client submits file ID, base content version, new block references and a unique operation ID. Check current permissions and version before committing. If someone changed the contents too, preserve a conflict copy or merge. Clients caching full paths may still need local work after the rename.
+
+</details>
+
+**Related lesson** · [33. The dual-write problem: transactional outbox and change data capture](33-outbox-cdc.md) · [All lessons](../README.md#lessons)

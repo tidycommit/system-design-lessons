@@ -2,6 +2,14 @@
 
 _Sent 2026-10-10_
 
+## Did the operation fail or just the reply?
+
+1. A phone sends request 73 to create a reminder. The server saves it, but the connection drops before the reply reaches the phone.
+2. The phone retries with the same ID. If the server stored the ID and result alongside the reminder, it can return the original result.
+3. A second intentional reminder gets a new ID even when the text is identical. The ID describes the user's action, not the words in it.
+
+## How it works
+
 When a network call fails, you often can't tell what happened. A client sends "charge $50" and the connection times out. Did the charge go through? If you don't retry, you might lose the payment. If you do, you might charge twice. The at-least-once queues from (lesson 9) cause the same problem from the other side, because consumers will see some messages twice. Idempotency is the fix. An operation is idempotent if running it several times has the same effect as running it once, so retrying is always safe.
 
 Some operations are already idempotent: "set email to x", `PUT`, and `DELETE`. Others aren't, like "create order", "add to balance", and "send email". For those you add an **idempotency key**. The client creates a unique ID (usually a UUID) for each *logical operation* and sends that same ID on every retry of it.
@@ -41,4 +49,17 @@ sequenceDiagram
 
 **When to use, when not.** Make every non-idempotent write that can be retried idempotent: payments, order creation, sending messages, provisioning resources, and any consumer of an at-least-once queue. You can skip the machinery for operations that are already naturally idempotent (setting a value, deleting by ID) and for pure reads. The cost is a little storage and one extra atomic write, which is cheap next to a double charge.
 
-**Try this:** You run a consumer that reads "send push notification" events from Kafka with at-least-once delivery, and the push provider's API doesn't support idempotency. How would you keep duplicate notifications to a minimum, and what's the one gap you can't fully close?
+## Try this
+
+You run a consumer that reads "send push notification" events from Kafka with at-least-once delivery, and the push provider's API doesn't support idempotency. How would you keep duplicate notifications to a minimum, and what's the one gap you can't fully close?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Give each intended delivery a unique record keyed by event and destination. Let one worker claim it atomically, send the push, then mark it sent before advancing the offset. On replay, skip completed records and recover abandoned claims.
+
+If the provider accepts the push and the worker crashes before marking it sent, retrying may duplicate it. Marking it sent first risks losing it. Use a stable notification ID for client-side deduplication where possible and choose which failure is less harmful for this alert.
+
+</details>
+
+**Related lesson** · [33. The dual-write problem: transactional outbox and change data capture](33-outbox-cdc.md) · [All lessons](../README.md#lessons)

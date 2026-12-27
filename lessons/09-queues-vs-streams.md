@@ -2,6 +2,14 @@
 
 _Sent 2026-10-08_
 
+## Who gets a copy of the order?
+
+1. Workers A and B share a queue. A claims order 51, so B can work on order 52. The two workers divide the work.
+2. Analytics and fulfillment both need order 51. Give each its own position in a retained stream of orders.
+3. If analytics pauses, fulfillment can continue. Analytics resumes at its saved position, called an offset, while the events are still retained.
+
+## How it works
+
 When service A calls service B directly, A inherits B's latency and B's outages, and any traffic spike on A hits B at full force. A message broker in between decouples them. The producer writes a message and moves on, and the consumer works through messages at its own pace. The catch is that "a broker" covers two quite different designs, and picking the wrong one is a common mistake.
 
 **A work queue** (SQS, RabbitMQ) treats each message as a task. One consumer takes it, processes it, and acknowledges it, and then it's gone. You scale by adding more consumers that compete for messages. If a consumer dies before acknowledging, the message becomes visible again after a timeout and another consumer picks it up.
@@ -44,4 +52,17 @@ A rough rule: if the message means "please do this," use a queue. If it means "t
 
 **When to use which.** Use a queue for task distribution where each item is processed once by one worker and you want to scale workers independently (image resizing, email sending, webhooks). Use a stream when multiple independent consumers need the same events, when you want replay or an audit log, or when order per key matters. When in doubt, "please do this" is a queue and "this happened" is a stream, and plenty of systems run both.
 
-**Try this:** An "order placed" event has to trigger four things: charge the card, decrement inventory, send a confirmation email, and update analytics. Which belong on a queue and which on a stream, and what's your partition key? Then the hard part: a consumer charges the card and crashes before saving its offset. What stops the customer from being charged twice?
+## Try this
+
+An "order placed" event has to trigger four things: charge the card, decrement inventory, send a confirmation email, and update analytics. Which belong on a queue and which on a stream, and what's your partition key? Then the hard part: a consumer charges the card and crashes before saving its offset. What stops the customer from being charged twice?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Publish OrderPlaced keyed by order ID. Use separate consumer groups for independent readers such as analytics and the order workflow. Send commands to reserve stock and charge through worker queues, and send confirmation only after both succeed. Enforce stock limits where inventory is stored.
+
+Save a stable payment attempt ID before calling the provider and reuse it as the provider's idempotency key on replay. A saved offset alone can't cover a crash after charging. If the result is uncertain, look up that attempt before starting another.
+
+</details>
+
+**Related lesson** · [11. Idempotency, or how to make retries safe](11-idempotency.md) · [All lessons](../README.md#lessons)

@@ -2,6 +2,14 @@
 
 _Sent 2026-10-13_
 
+## How can the average hide a bad checkout?
+
+1. Imagine 98 requests take 100 ms each and two take 2,000 ms. The average is 138 ms.
+2. Sort the times. The request at position 99 takes two seconds. A customer in that group waits twenty times as long as most people.
+3. Open a trace for one slow request. Its timed steps, called spans, can show 1,900 ms waiting for a connection before a 100 ms database call.
+
+## How it works
+
 You've scaled the system, cached the hot path, and replicated the database. Then at 2 AM the p99 spikes and someone asks what's broken. Without observability, you're guessing from a pile of unrelated graphs.
 
 **Observability** means being able to ask new questions about how production is behaving, from the outside, without shipping new code just to debug. Monitoring tells you that something you defined in advance has gone wrong. Observability lets you dig into *why*.
@@ -49,4 +57,17 @@ Google's SRE book made this approach popular. If you're burning the budget fast,
 
 **When to use which signal.** Start every investigation at metrics and SLOs ("is the budget burning, and where?"), drop into traces to find which hop ate the time, then into logs to see exactly what that hop did. Build it in this order too: metrics and alerting first (cheapest, catches the most), then tracing once you have more than a couple of services, then invest in log structure and retention. Don't try to answer per-user questions with metrics or system-wide trends with logs; each signal has a job.
 
-**Try this:** Your checkout service calls Inventory, Pricing, and Payments. After a deploy, checkout's p99 jumped from 200 ms to 2 seconds, but each dependency's *average* latency looks fine. Which signal do you reach for first, and what are you looking for? And how would an SLO on "checkout succeeds in under 500 ms" change when you page someone versus just file a ticket?
+## Try this
+
+Your checkout service calls Inventory, Pricing, and Payments. After a deploy, checkout's p99 jumped from 200 ms to 2 seconds, but each dependency's *average* latency looks fine. Which signal do you reach for first, and what are you looking for? And how would an SLO on "checkout succeeds in under 500 ms" change when you page someone versus just file a ticket?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Compare slow and fast checkout traces by release. Follow the chain of steps that determines completion time. Look for gaps before outbound calls, repeated attempts and overlap. Check pool wait metrics and logs for the same trace IDs.
+
+Count failed or slow checkouts against the service objective. For example, a 99.9% target allows 100 misses per 100,000 checkouts. Page when misses are consuming that allowance fast enough to require immediate action. File a ticket for a slow trend with time to investigate.
+
+</details>
+
+**Related lesson** · [29. A metrics and monitoring system](29-metrics-monitoring.md) · [All lessons](../README.md#lessons)

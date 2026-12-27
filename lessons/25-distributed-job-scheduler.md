@@ -2,6 +2,14 @@
 
 _Sent 2026-10-24_
 
+## How does a canceled reminder survive in a queue?
+
+1. At 08:59:57 a poller queues reminder R, version 3, due at 09:00. The queue now has a copy of the instruction.
+2. At 08:59:59 the user cancels. The database records version 4 as canceled. The old queued copy still exists.
+3. At 09:00 the worker tries to claim active version 3. The condition fails, so it discards the stale copy.
+
+## How it works
+
 Every company ends up with a pile of "run this later" work: send the invoice at the end of the billing cycle, retry the failed webhook in 5 minutes, rebuild the search index every night at 2 AM. On one box, cron does it. Across a fleet, cron falls apart: if the box dies, jobs silently stop, and if you run cron on two boxes, every job runs twice. A distributed scheduler solves one problem: **making sure each due job fires once, on time-ish, even while machines crash, and making it safe when "once" fails**.
 
 ## The shape of it
@@ -52,3 +60,14 @@ For simple "run this later" and recurring jobs, a durable job table plus `FOR UP
 ## Try this
 
 You're building scheduled reminders for a calendar app with 50 million users. Users can create, edit, and cancel reminders up to a year ahead, and a reminder should fire within 5 seconds of its time. How do you store future reminders, how do pollers split the work without double-firing, and what happens to a reminder the user cancels one second before it was due to fire?
+
+<details>
+<summary>Compare your answer with one possible design</summary>
+
+Index durable records by due-time bucket, shard and due time. Split each busy minute by reminder ID. Poll near-term buckets every second, including overdue work, and use atomic claims with expiring leases. A unique occurrence ID lets a replacement worker recognize a retry.
+
+At send time, atomically change the current active version to sending only once it is due. A cancellation committed first wins. Once the provider has accepted the message, it may be too late to recall. Reuse the occurrence ID for provider deduplication and measure delay from due time to acceptance.
+
+</details>
+
+**Related lesson** · [11. Idempotency, or how to make retries safe](11-idempotency.md) · [All lessons](../README.md#lessons)
