@@ -75,8 +75,9 @@ A new lesson is added every day after 5 AM ET.
 | 42 | [Case study: stock exchange matching engine](lessons/42-matching-engine.md) | 2026-12-12 |
 | 43 | [Multi-region active-active architecture](lessons/43-multi-region-active-active.md) | 2026-12-19 |
 | 44 | [Full-text search engine (inverted index & scatter-gather)](lessons/44-full-text-search.md) | 2026-12-26 |
+| 45 | [Zero-downtime schema migrations (expand/contract)](lessons/45-zero-downtime-schema-migrations.md) | 2027-01-02 |
 
-_44 lessons so far._
+_45 lessons so far._
 
 <!-- LESSONS:END -->
 
